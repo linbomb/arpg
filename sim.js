@@ -187,6 +187,45 @@ function stageSmart(g) {
   else E.nextStage(g);
 }
 
+/* ---------- 每层三选一：各策略怎么挑 ---------- */
+function chooseByStrategy(g, mode) {
+  const cs = g.choices;
+  if (!cs || !cs.length) return;
+  if (mode === 'dumb') { E.skipChoice(g); return; }   // 无脑：从不拿装备
+  if (mode === 'random' || mode === 'randomequip') {
+    if (g.rng() < 0.10) E.skipChoice(g);
+    else E.chooseItem(g, Math.floor(g.rng() * cs.length));
+    return;
+  }
+  const plan = g._planStyle ? E.DATA.STYLES.find(x => x.id === g._planStyle) : null;
+  const keep = plan ? [plan.need[0]] : null;   // 集中堆一个机制，凑共鸣/觉醒
+  const counts = E.mechCounts(g.gear);
+  const setCnt = {};
+  for (const sl of E.SLOTS) { const it = g.gear[sl]; if (it && it.setId) setCnt[it.setId] = (setCnt[it.setId] || 0) + 1; }
+  let bi = -1, bs = -1e9;
+  for (let i = 0; i < cs.length; i++) {
+    const it = cs[i];
+    const cur = g.gear[it.slot];
+    const base = E.itemScore(it);
+    let sc = base - (cur ? E.itemScore(cur) : 0);
+    // 机制/套装按比例加权，后期也不会被固定分差淹没
+    if (keep && keep.includes(it.mech)) { const have = counts[it.mech] || 0; sc += base * (have === 0 ? 0.10 : have === 1 ? 0.35 : have === 2 ? 0.55 : 0.30); }
+    if (it.setId) { const n = setCnt[it.setId] || 0; sc += base * (n >= 3 ? 0.10 : n === 2 ? 0.08 : n === 1 ? 0.30 : 0); }
+    if (it.unique && !E.hasUnique(g, it.unique)) sc += base * 0.10;
+    if (mode === 'set' && it.setId) {
+      const n = setCnt[it.setId] || 0;
+      sc += base * (n >= 2 ? 0.45 : n === 1 ? 0.35 : 0.15);
+      // 拆掉已成型套装要付代价
+      if (cur && cur.setId && cur.setId !== it.setId && (setCnt[cur.setId] || 0) >= 2) sc -= base * 0.40;
+    }
+    if (it.curse) sc -= base * 0.05;
+    if (sc > bs) { bs = sc; bi = i; }
+  }
+  const skipVal = E.DATA.TUNE.skipGold + g.depth * 2;
+  if (bi < 0 || bs < -skipVal) { E.skipChoice(g); return; }
+  E.chooseItem(g, bi);
+}
+
 /* ---------- 单局 ---------- */
 function runOne(seed, mode) {
   const g = E.newGame(seed);
@@ -194,9 +233,12 @@ function runOne(seed, mode) {
   const smart = mode !== 'dumb';
   if (mode === 'smart') {
     g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;
+    const st = E.DATA.STYLES.find(x => x.id === g._planStyle);
+    if (st && st.need && st.need.length) g._prefMech = st.need[0];
   }
   let tick = 0;
   while (!g.over && tick < 400000) {
+    if (g.choosing) { chooseByStrategy(g, mode); continue; }
     E.step(g, 0.1); tick++;
     if (smart && tick % 20 === 0) {
       if (mode === 'power') managePower(g);
@@ -371,4 +413,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { runOne, summarize, MODES };
+module.exports = { runOne, summarize, MODES, chooseByStrategy };

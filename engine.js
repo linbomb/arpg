@@ -287,7 +287,9 @@
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
     spawnPerDepth: 0.022,
-    dropChance: 0.13,
+    dropChance: 0,          // 肉鸽模式：不再随机掉落，每层三选一
+    choiceCount: 3,
+    skipGold: 22,
     healPerStage: 0.30,
     fuseCost: 25,
     rerollCost: 18,
@@ -475,10 +477,12 @@
     if (r > 0.62) return 1;
     return 0;
   }
-  function makeItem(gOrRng, depth, forceSlot, forceRarity, biasMech) {
+  function makeItem(gOrRng, depth, forceSlot, forceRarity, biasMech, opts) {
     const g = (gOrRng && gOrRng.rng) ? gOrRng : null;
     const rng = g ? g.rng : gOrRng;
-    const ri = forceRarity != null ? forceRarity : rollRarity(rng);
+    let ri = forceRarity != null ? forceRarity : rollRarity(rng);
+    if (opts && (opts.forceMech || opts.forceSet) && ri < 1) ri = 1;
+    if (opts && opts.forceSet && ri < 2) ri = 2;
     const R = RARITY[ri];
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
     let base = pool[Math.floor(rng() * pool.length)];
@@ -486,7 +490,8 @@
     // 机制是稀有属性：普通没有，传说必有
     let mech = null;
     if (rng() < (R.mechChance || 0)) mech = pickMech(rng, tier);
-    if (biasMech && ri >= 1 && rng() < TUNE.dropBias) mech = biasMech;   // 普通装备不出机制
+    if (biasMech && ri >= 1 && ((opts && opts.forceMech) || rng() < TUNE.dropBias)) mech = biasMech;   // 普通装备不出机制
+    if (opts && opts.randomMech && ri >= 1 && !mech) mech = pickMech(rng, tier);
     // 攻击形态（横扫/回旋斩）：升级系统移除后改为装备附带，稀有以上小概率
     let form = null;
     if (mech && ri >= 2 && rng() < (ri >= 3 ? 0.55 : 0.25)) form = rng() < 0.55 ? 'sweep' : 'whirl';
@@ -494,7 +499,7 @@
     const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
     let tr = rng() * tw, trigger = 'onHit';
     for (const k of trigKeys) { if ((tr -= TRIGGERS[k].w) < 0) { trigger = k; break; } }
-    const scale = 1 + (depth - 1) * 0.24;
+    const scale = 1 + (depth - 1) * 0.56;
     const affixes = [];
     const ap = AFFIXES.slice();
     for (let i = 0; i < R.affix && ap.length; i++) {
@@ -511,13 +516,22 @@
     const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
     let unique = null;
     if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
-    // 套装件：已有套装时 55% 补缺部位；否则 18% 新开一套
+    // 套装件：已有套装时优先补缺部位；forceSet 时必定凑一套
     let setId = null, setName = null, slotOverride = null;
-    // 套装件至少稀有品质
-    if (!unique && ri >= 1 && rng() < 0.55) {
-      const bias = g ? biasSetPiece(g, rng, forceSlot || null) : null;
+    const wantSet = (opts && opts.forceSet) || (ri >= 1 && rng() < 0.55);
+    if (!unique && wantSet) {
+      let bias = g ? biasSetPiece(g, rng, forceSlot || null) : null;
+      if (!bias && opts && opts.forceSet) {
+        const cands = SETS.filter(st => Object.keys(st.pieces).some(sl => (!forceSlot || sl === forceSlot)));
+        if (cands.length) {
+          const st = cands[Math.floor(rng() * cands.length)];
+          const sls = Object.keys(st.pieces).filter(sl => !forceSlot || sl === forceSlot);
+          const sl = sls[Math.floor(rng() * sls.length)];
+          bias = { setId: st.id, name: st.pieces[sl], slot: sl };
+        }
+      }
       if (bias) { setId = bias.setId; setName = bias.name; slotOverride = bias.slot; if (ri < 2) ri = 2; }
-      else if (rng() < 0.32) {
+      else if (!(opts && opts.forceSet) && rng() < 0.32) {
         const st = SETS[Math.floor(rng() * SETS.length)];
         if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
       }
@@ -540,6 +554,72 @@
     };
   }
 
+  /* ---- 肉鸽三选一：每层通关后从 3 件候选里挑 1 件 ---- */
+  function rollChoiceRarity(g) {
+    const d = g.depth, r = g.rng();
+    const leg = Math.min(0.32, 0.02 + d * 0.012);
+    const rare = Math.min(0.56, 0.20 + d * 0.018);
+    if (r < leg) return 3;
+    if (r < leg + rare) return 2;
+    if (r < leg + rare + 0.30) return 1;
+    return 0;
+  }
+  function makeChoices(g, mode) {
+    const n = TUNE.choiceCount;
+    // 槽位：固定包含"当前最弱/空槽"，其余随机（既补短板又保留滚雪球空间）
+    const ranked = SLOTS.slice().sort((a, b) => itemScore(g.gear[a]) - itemScore(g.gear[b]));
+    const rest = ranked.slice(1);
+    for (let i = rest.length - 1; i > 0; i--) {
+      const j = Math.floor(g.rng() * (i + 1));
+      const t = rest[i]; rest[i] = rest[j]; rest[j] = t;
+    }
+    const slots = [ranked[0]].concat(rest.slice(0, Math.max(1, n - 1)));
+    const out = [];
+    const bm = biasMechFor(g) || mainMech(g) || g._prefMech || null;
+    for (let i = 0; i < n; i++) {
+      const slot = slots[i % slots.length];
+      const ri = mode === 'start' ? 1 : rollChoiceRarity(g);
+      let it;
+      if (i === 0) {
+        // 机制向：补已有流派机制；开局给随机机制做起点
+        it = makeItem(g, g.depth, slot, Math.max(1, ri), bm, { forceMech: !!bm, randomMech: !bm });
+      } else if (i === 1) {
+        // 套装向：必定凑一套（已有套装优先补缺部位）
+        it = makeItem(g, g.depth, slot, Math.max(2, ri), null, { forceSet: true });
+      } else {
+        // 品质向：纯随机，可能出传说/独特
+        it = makeItem(g, g.depth, slot, ri, null);
+      }
+      out.push(it);
+    }
+    return out;
+  }
+  function chooseItem(g, idx) {
+    if (!g.choices) return false;
+    const it = g.choices[idx];
+    if (!it) return false;
+    const old = g.gear[it.slot];
+    g.gear[it.slot] = it;
+    if (old) g.gold += sellPrice(old, g.depth);
+    g.choices = null; g.choosing = false; g.paused = false;
+    recalc(g);
+    addLog(g, old ? `装备 ${it.name}（换下 ${old.name}）` : `装备 ${it.name}`);
+    return true;
+  }
+  function skipChoice(g) {
+    if (!g.choices) return false;
+    const gold = TUNE.skipGold + g.depth * 2;
+    g.gold += gold;
+    g.choices = null; g.choosing = false; g.paused = false;
+    addLog(g, `跳过选择（+${gold} 金币）`);
+    return true;
+  }
+  function openChoices(g, mode) {
+    g.choices = makeChoices(g, mode);
+    g.choosing = true;
+    g.paused = true;
+  }
+
   function itemTotals(it) {
     const o = { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, lifesteal: 0, dr: 0, gold: 0, xp: 0, thorns: 0 };
     if (!it) return o;
@@ -556,10 +636,16 @@
   function itemScore(it) {
     if (!it) return 0;
     const t = itemTotals(it);
-    return t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
+    let s = t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
       + (t.range || 0) * 0.5 + (t.lifesteal || 0) * 3 + (t.dr || 0) * 2 + (t.thorns || 0) * 0.8
       + (t.gold || 0) * 0.3 + (t.xp || 0) * 0.3
       ;
+    // 机制/套装/独特 的实际战力价值（此前完全没计入，导致"只看属性"会低估它们）
+    if (it.mech) s *= 1.18;
+    if (it.setId) s *= 1.06;
+    if (it.unique) s *= 1.12;
+    if (it.curse) s *= 0.96;
+    return s;
   }
   // 套装掉落偏向：优先给已有套装的缺失部位
   function biasSetPiece(g, rng, slot) {
@@ -580,9 +666,12 @@
     const c = mechCounts(g.gear);
     const owned = Object.keys(c).filter(k => c[k] >= 1);
     if (!owned.length) return null;
-    if (owned.length === 1) return c[owned[0]] >= 3 ? null : owned[0];
-    owned.sort((a, b) => c[a] - c[b]);
-    return owned[0];
+    // 优先凑 2 件共鸣：先补"只有 1 件"的机制，其次 2 件
+    const one = owned.filter(k => c[k] === 1);
+    if (one.length) return one[0];
+    const two = owned.filter(k => c[k] === 2);
+    if (two.length) return two[0];
+    return null;
   }
 
   function mainMech(g) {
@@ -925,7 +1014,7 @@
       g.gold += Math.round((40 + g.depth * 8) * (g.up.goldMult || 1));
       pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
     }
-    const dropN = e.boss ? 3 : (g.rng() < TUNE.dropChance ? 1 : 0);
+    const dropN = 0;   // 肉鸽模式：装备改为每层三选一，不再随机掉落
     for (let di = 0; di < dropN; di++) {
       const fr = e.boss ? (g.rng() < 0.35 ? 3 : 2) : null;
       const it = makeItem(g.rng, e.boss ? g.depth + 2 : g.depth, null, fr, biasMechFor(g));
@@ -1033,11 +1122,13 @@
       enemies: [], drops: [], mines: [], summons: [], fx: [],
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
+      choices: null, choosing: false,
       over: false, win: false,
       bonds: [], mechCounts: {}, log: []
     };
     recalc(g);
     g.player.hp = g.player.maxHp;
+    openChoices(g, 'start');
     return g;
   }
 
@@ -1502,6 +1593,7 @@
     g.stageReady = false; g.paused = false;
     g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
     addLog(g, `深度 ${g.depth}`);
+    openChoices(g);
   }
   function stayStage(g) {
     g.killsNeed += Math.round(g.killsNeed * 0.5);
@@ -1551,8 +1643,9 @@
   return {
     DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
-    newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
+    newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,
+    makeChoices, chooseItem, skipChoice,
     SLOTS
   };
 });

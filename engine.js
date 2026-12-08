@@ -28,10 +28,10 @@
      数据层
      ============================================================ */
   const RARITY = [
-    { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0 },
-    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15 },
-    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35 },
-    { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60 }
+    { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0,    mechChance: 0.00 },
+    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.45 },
+    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.75 },
+    { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60, mechChance: 1.00 }
   ];
 
   /* 触发条件 */
@@ -189,7 +189,25 @@
     { id: 'crit',   name: '暴击率', min: 1, max: 4,  pct: true },
     { id: 'critdmg',name: '暴伤',   min: 8, max: 24, pct: true },
     { id: 'aspeed', name: '攻速',   min: 3, max: 9,  pct: true },
-    { id: 'speed',  name: '移速',   min: 2, max: 6,  int: true }
+    { id: 'speed',  name: '移速',   min: 2, max: 6,  int: true },
+    { id: 'range',  name: '攻击范围', min: 3, max: 9, int: true },
+    { id: 'lifesteal', name: '吸血', min: 1, max: 3, pct: true },
+    { id: 'dr',     name: '减伤',   min: 2, max: 5,  pct: true },
+    { id: 'gold',   name: '金币加成', min: 5, max: 15, pct: true },
+    { id: 'xp',     name: '经验加成', min: 5, max: 15, pct: true },
+    { id: 'thorns', name: '反伤',   min: 3, max: 8,  int: true }
+  ];
+
+  /* ---- 传说独特特效（暗金风格）---- */
+  const UNIQUES = [
+    { id: 'bloodthirst', name: '嗜血', desc: '击杀回复 3% 最大生命' },
+    { id: 'thunder',     name: '雷鸣', desc: '暴击时对周围放电（50% 伤害）' },
+    { id: 'vampire',     name: '血契', desc: '造成伤害的 4% 转为生命' },
+    { id: 'berserk',     name: '狂怒', desc: '生命越低攻击越高（最多 +60%）' },
+    { id: 'executioner', name: '处决', desc: '对生命低于 30% 的敌人伤害翻倍' },
+    { id: 'swift',       name: '迅捷', desc: '击杀后 1.5 秒内攻速 +100%' },
+    { id: 'guardian',    name: '守护', desc: '每层免疫一次致命伤害' },
+    { id: 'greed',       name: '贪婪', desc: '金币 +100%，但最大生命 −15%' }
   ];
 
   const EKINDS = [
@@ -201,11 +219,11 @@
   ];
 
   const TUNE = {
-    killsPerStage: 170,
+    killsPerStage: 140,
     stageLimit: 95,
     maxDepth: 36,
-    enemyHpGrow: 0.30,
-    enemyAtkGrow: 0.092,
+    enemyHpGrow: 0.315,
+    enemyAtkGrow: 0.10,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
@@ -224,7 +242,7 @@
     atkInterval: 0.62,
     /* 羁绊：同机制 3 件 → 效果倍率 */
     bondMult: 1.6,
-    dropBias: 0.52,
+    dropBias: 0.75,
     dropLife: 22,
     goldPerKill: 1,
     goldVar: 1,
@@ -402,8 +420,13 @@
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
     const base = pool[Math.floor(rng() * pool.length)];
     const tier = rollTier(rng, ri);
-    let mech = pickMech(rng, tier);
+    // 机制是稀有属性：普通没有，传说必有
+    let mech = null;
+    if (rng() < (R.mechChance || 0)) mech = pickMech(rng, tier);
     if (biasMech && rng() < TUNE.dropBias) mech = biasMech;
+    // 攻击形态（横扫/回旋斩）：升级系统移除后改为装备附带，稀有以上小概率
+    let form = null;
+    if (mech && ri >= 2 && rng() < (ri >= 3 ? 0.55 : 0.25)) form = rng() < 0.55 ? 'sweep' : 'whirl';
     const trigKeys = Object.keys(TRIGGERS);
     const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
     let tr = rng() * tw, trigger = 'onHit';
@@ -423,17 +446,20 @@
     const useArr = ok.length ? ok : pfxArr;
     const pfx = ri >= 1 ? useArr[Math.floor(rng() * useArr.length)] : '';
     const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
-    const fullName = pfx + base.name + sfx;
+    let unique = null;
+    if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
+    const fullName = unique ? `${unique.name}·${base.name}` : (pfx + base.name + sfx);
     return {
       slot: base.slot, base: base.name, rarity: ri, name: fullName, rname: R.name, color: R.color,
-      mech, trigger, power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
+      mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
+      power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
       main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale) },
       affixes
     };
   }
 
   function itemTotals(it) {
-    const o = { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0 };
+    const o = { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, lifesteal: 0, dr: 0, gold: 0, xp: 0, thorns: 0 };
     if (!it) return o;
     o[it.main.stat] = (o[it.main.stat] || 0) + it.main.v;
     for (const a of it.affixes) o[a.id] = (o[a.id] || 0) + a.v;
@@ -443,14 +469,17 @@
     if (!it) return 0;
     const t = itemTotals(it);
     return t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
-      + MECHANICS[it.mech].tier * 3;
+      + (t.range || 0) * 0.5 + (t.lifesteal || 0) * 3 + (t.dr || 0) * 2 + (t.thorns || 0) * 0.8
+      + (t.gold || 0) * 0.3 + (t.xp || 0) * 0.3
+      + (it.mech ? MECHANICS[it.mech].tier * 3 : 0)
+      + (it.unique ? 18 : 0);
   }
   // 掉落偏向：优先补齐玩家已装备但件数最少的机制（利于 2+2 流派成型）
   function biasMechFor(g) {
     const c = mechCounts(g.gear);
     const owned = Object.keys(c).filter(k => c[k] >= 1);
     if (!owned.length) return null;
-    if (owned.length === 1) return owned[0];
+    if (owned.length === 1) return c[owned[0]] >= 3 ? null : owned[0];
     owned.sort((a, b) => c[a] - c[b]);
     return owned[0];
   }
@@ -461,9 +490,14 @@
     for (const k in c) if (c[k] > n) { n = c[k]; best = k; }
     return best;
   }
+  function hasUnique(g, id) {
+    for (const sl of SLOTS) { const it = g.gear[sl]; if (it && it.unique === id) return true; }
+    return false;
+  }
+
   function mechCounts(gear) {
     const c = {};
-    for (const s of SLOTS) { const it = gear[s]; if (it) c[it.mech] = (c[it.mech] || 0) + 1; }
+    for (const s of SLOTS) { const it = gear[s]; if (it && it.mech) c[it.mech] = (c[it.mech] || 0) + 1; }
     return c;
   }
   const BOND_TIERS = [
@@ -493,14 +527,23 @@
   function recalc(g) {
     const p = g.player, u = g.up;
     let atk = TUNE.baseAtk, hp = TUNE.baseHp, crit = TUNE.baseCrit,
-      critdmg = TUNE.baseCritdmg, speed = TUNE.baseSpeed, aspeed = 0;
+      critdmg = TUNE.baseCritdmg, speed = TUNE.baseSpeed, aspeed = 0,
+      range = TUNE.baseRange, dr = 0, thorns = 0, goldPct = 0, xpPct = 0;
     for (const s of SLOTS) {
       const t = itemTotals(g.gear[s]);
       atk += t.atk; hp += t.hp; crit += t.crit; critdmg += t.critdmg; speed += t.speed; aspeed += t.aspeed;
+      range += (t.range || 0); dr += (t.dr || 0); thorns += (t.thorns || 0);
+      goldPct += (t.gold || 0); xpPct += (t.xp || 0);
     }
     atk += u.atk; hp += u.hp; crit += u.crit; critdmg += u.critdmg; aspeed += u.aspeed; speed += u.speed;
+    range += (u.range || 0);
+    g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
+    g.up.goldMult = (u.goldMult || 1) * (1 + goldPct / 100);
+    g.up.xpMult = (1 + xpPct / 100);
+    if (g.swiftT > 0) aspeed += 100;
+    if (hasUnique(g, 'greed')) { hp *= 0.85; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
-    if (u.master) atk *= 1.30;   // 流派精通：额外 +30% 攻击
+    if (u.master) atk *= 1.55;   // 流派精通：额外 +55% 攻击
     // 共鸣全局加成
     g.bonds = activeBonds(g.gear);
     let atkMult = 1;
@@ -513,10 +556,18 @@
     p.crit = clamp(crit, 0, 60);
     p.critdmg = clamp(critdmg, 100, 250);
     p.speed = speed;
-    p.range = TUNE.baseRange + u.range;
+    p.range = range;
     p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
     p.hp = clamp(p.hp, 0, p.maxHp);
     g.mechCounts = mechCounts(g.gear);
+    // 攻击形态完全由装备决定（横扫/回旋斩）
+    g.up.sweep = false; g.up.whirl = false;
+    for (const s2 of SLOTS) {
+      const it2 = g.gear[s2];
+      if (!it2 || !it2.form) continue;
+      if (it2.form === 'sweep') g.up.sweep = true;
+      else if (it2.form === 'whirl') g.up.whirl = true;
+    }
     // 联动 + 觉醒
     const mcS = g.mechCounts;
     g.syn = new Set();
@@ -542,8 +593,27 @@
      ============================================================ */
   function dealDamage(g, e, raw, opts) {
     if (!e || e.hp <= 0) return 0;
-    const dmg = Math.max(1, Math.round(raw));
+    let dmg = Math.max(1, Math.round(raw));
     const crit = !!(opts && opts.crit);
+    const p0 = g.player;
+    // 传说：处决（残血敌人双倍）
+    if (hasUnique(g, 'executioner') && e.hp / e.maxHp < 0.3) dmg = Math.round(dmg * 2);
+    // 传说：狂怒（生命越低攻击越高）
+    if (hasUnique(g, 'berserk')) {
+      const lost = 1 - Math.max(0, p0.hp / p0.maxHp);
+      dmg = Math.round(dmg * (1 + lost * 0.6));
+    }
+    // 传说：血契（伤害转生命）
+    if (hasUnique(g, 'vampire')) {
+      p0.hp = Math.min(p0.maxHp, p0.hp + dmg * 0.04);
+    }
+    // 传说：雷鸣（暴击放电）
+    if (crit && hasUnique(g, 'thunder') && !(opts && opts.noChain)) {
+      for (const e2 of g.enemies.slice()) {
+        if (e2 && e2.hp > 0 && e2 !== e && dist(e2, e) <= 70) dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true });
+      }
+      g.fx.push({ t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
+    }
     e.hp -= dmg; e.flash = 0.14;
     // 击退
     const p = g.player;
@@ -594,6 +664,12 @@
       g.drops.push({ x: e.x, y: e.y, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
       g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 6, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
     }
+    // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
+    if (hasUnique(g, 'bloodthirst')) {
+      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * 0.03);
+    }
+    if (hasUnique(g, 'swift')) g.swiftT = 1.5;
+
     // onKill 机制
     triggerMechs(g, 'onKill', e, g.player.atk);
   }
@@ -614,102 +690,18 @@
   function addLog(g, t) { g.log.push(t); if (g.log.length > 30) g.log.shift(); }
 
   function gainXp(g, n) {
-    g.xp += n;
+    g.xp += Math.round(n * (g.up.xpMult || 1));
     while (g.xp >= g.xpNeed) {
       g.xp -= g.xpNeed; g.level++;
       g.xpNeed = Math.round(g.xpNeed * TUNE.xpNeedGrow);
-      levelUp(g);
+      // 升级不再提供任何选项，成长完全依赖装备掉落
     }
   }
 
   /* ============================================================
-     升级池：通用 + 已有机制强化
+     升级系统已移除：等级仅作进度显示，成长完全依赖装备
      ============================================================ */
-  function buildUpgradePool(g) {
-    const pool = [];
-    // 通用
-    pool.push({ id: 'u_atk', name: '锋利', desc: '攻击 +5', apply: () => { g.up.atk += 5; } });
-    pool.push({ id: 'u_hp', name: '坚韧', desc: '最大生命 +25', apply: () => { g.up.hp += 25; } });
-    pool.push({ id: 'u_crit', name: '致命', desc: '暴击率 +5%', apply: () => { g.up.crit += 5; } });
-    pool.push({ id: 'u_critdmg', name: '重击', desc: '暴伤 +25%', apply: () => { g.up.critdmg += 25; } });
-    pool.push({ id: 'u_aspeed', name: '迅捷', desc: '攻速 +10%', apply: () => { g.up.aspeed += 10; } });
-    // 攻击形态：横扫 / 回旋斩（二选一，选过不再出现）
-    if (!g.up.sweep && !g.up.whirl) {
-      pool.push({ id: 'u_sweep', name: '横扫', desc: '攻击变为前方扇形，范围内全部敌人全额伤害', form: true,
-        apply: () => { g.up.sweep = true; } });
-      pool.push({ id: 'u_whirl', name: '回旋斩', desc: '攻击变为 360° 全方位，无死角', form: true,
-        apply: () => { g.up.whirl = true; } });
-    }
-
-    // 交易型：有代价的强化
-    pool.push({ id: 't_rage', name: '狂怒', desc: '攻击 +35%　生命 −20%', trade: true,
-      apply: () => { g.up.atkMult *= 1.35; g.up.hpMult *= 0.80; } });
-    pool.push({ id: 't_glass', name: '玻璃大炮', desc: '暴击 +18%　生命 −30%', trade: true,
-      apply: () => { g.up.crit += 18; g.up.hpMult *= 0.70; } });
-    pool.push({ id: 't_fortress', name: '铁壁', desc: '生命 +45%　移速 −18%', trade: true,
-      apply: () => { g.up.hpMult *= 1.45; g.up.speed -= 20; } });
-    pool.push({ id: 't_zeal', name: '狂热', desc: '攻速 +25%　攻击 −12%', trade: true,
-      apply: () => { g.up.aspeed += 25; g.up.atkMult *= 0.88; } });
-    pool.push({ id: 't_greed', name: '贪婪', desc: '金币 +50%　生命 −15%', trade: true,
-      apply: () => { g.up.goldMult = (g.up.goldMult || 1) * 1.5; g.up.hpMult *= 0.85; } });
-
-    // 流派精通：满足组合才出现，且只能选一个
-    if (!g.up.master) {
-      for (const st of STYLES) {
-        if (!st.need.every(m => (g.mechCounts[m] || 0) > 0)) continue;
-        pool.push({
-          id: 's_' + st.id, name: st.master.name, desc: st.master.desc, style: true, styleId: st.id,
-          apply: () => { g.up.master = st.id; }
-        });
-      }
-    }
-
-    // 已有机制强化（每件装备的机制）
-    const seen = new Set();
-    for (const s of SLOTS) {
-      const it = g.gear[s];
-      if (!it || seen.has(it.mech)) continue;
-      seen.add(it.mech);
-      const M = MECHANICS[it.mech];
-      pool.push({
-        id: 'm_' + it.mech, name: M.up.name, desc: M.up.desc, mech: it.mech,
-        apply: () => { g.up.mechBonus = g.up.mechBonus || {}; g.up.mechBonus[it.mech] = (g.up.mechBonus[it.mech] || 0) + 1; }
-      });
-    }
-    return pool;
-  }
-
-  function levelUp(g) {
-    const pool = buildUpgradePool(g);
-    const picks = [];
-    for (let i = 0; i < 3 && pool.length; i++) {
-      picks.push(pool.splice(Math.floor(g.rng() * pool.length), 1)[0]);
-    }
-    // 3 级起强制给一次攻击形态选择（横扫 / 回旋斩）
-    if (!g.up.sweep && !g.up.whirl && g.level >= 3 && !picks.some(u => u.form)) {
-      const fi = pool.findIndex(u => u.form);
-      if (fi >= 0) picks[picks.length - 1] = pool.splice(fi, 1)[0];
-    }
-    g.pendingUpgrade = picks;
-    g.paused = true;
-  }
-
-  function applyUpgrade(g, idx) {
-    const u = g.pendingUpgrade && g.pendingUpgrade[idx];
-    if (!u) return false;
-    u.apply();
-    g.pendingUpgrade = null;
-    g.paused = false;
-    // 机制强化 → 提升对应装备 power
-    if (u.mech) {
-      for (const s of SLOTS) {
-        const it = g.gear[s];
-        if (it && it.mech === u.mech) it.power += 0.18;
-      }
-    }
-    recalc(g);
-    return true;
-  }
+  function applyUpgrade() { return false; }   // 兼容旧调用，不再有任何升级选项
 
   /* ============================================================
      开局
@@ -727,7 +719,7 @@
         atkInterval: 0.62, atkCd: 0, range: 78, r: 14, flash: 0, atkAnim: 0 },
       res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0 },
       syn: new Set(), awake: null, shake: 0, stageTime: 0, enrage: 0,
-      input: { dx: 0, dy: 0, active: false },
+      input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
       enemies: [], drops: [], mines: [], summons: [], fx: [],
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null,
@@ -977,6 +969,11 @@
     // 震动衰减
     if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 42);
 
+    if (g.swiftT > 0) {
+      g.swiftT -= dt;
+      if (g.swiftT <= 0) { g.swiftT = 0; recalc(g); }
+    }
+
     /* --- 层超时：防止磨不动又不死的僵局 --- */
     g.stageTime += dt;
     if (g.stageTime > TUNE.stageLimit) {
@@ -1002,10 +999,10 @@
     const it = d.item;
     if (!g.gear[it.slot]) {
       g.gear[it.slot] = it; recalc(g);
-      addLog(g, `装备 ${it.base}·${MECHANICS[it.mech].name}`);
+      addLog(g, it.mech ? `装备 ${it.base}·${MECHANICS[it.mech].name}` : `装备 ${it.base}`);
     } else {
       g.pool[it.slot].push(it);
-      addLog(g, `${it.base}·${MECHANICS[it.mech].name}`);
+      addLog(g, it.mech ? `${it.base}·${MECHANICS[it.mech].name}` : `${it.base}`);
     }
     g.fx.push({ t: 'ring', x: d.x, y: d.y, color: it.color, life: 0.3, max: 0.3, r: 18 });
   }
@@ -1023,6 +1020,16 @@
   function hurtPlayer(g, raw) {
     const p = g.player, r = g.res;
     let dmg = Math.max(1, Math.round(raw));
+    // 传说：守护（每层免死一次）
+    if (hasUnique(g, 'guardian') && !g.guardUsed && p.hp - dmg <= 0) {
+      g.guardUsed = true;
+      p.hp = 1;
+      g.fx.push({ t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
+      g.fx.push({ t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1 });
+      return 0;
+    }
+    // 减伤
+    if (r.dr > 0) dmg = Math.max(1, Math.round(dmg * (1 - r.dr)));
     // 护盾先吃
     if (r.shield > 0) {
       const absorb = Math.min(r.shield, dmg);
@@ -1038,6 +1045,12 @@
     if (dmg > 0) {
       p.hp -= dmg; p.flash = 0.16;
       g.fx.push({ t: 'text', x: p.x, y: p.y - 22, txt: '-' + dmg, color: '#ff6b6b', life: 0.8, max: 0.8 });
+      // 反伤：对攻击者周围造成伤害
+      if (r.thorns > 0) {
+        for (const e of g.enemies.slice()) {
+          if (e && e.hp > 0 && dist(e, p) <= 70) dealDamage(g, e, r.thorns);
+        }
+      }
     }
     triggerMechs(g, 'onHurt', null, p.atk, false);
     if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
@@ -1050,7 +1063,7 @@
     g.depth++;
     if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
     g.kills = 0;
-    g.stageTime = 0; g.enrage = 0;
+    g.stageTime = 0; g.enrage = 0; g.guardUsed = false;
     g.killsNeed = Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05));
     g.stageReady = false; g.paused = false;
     g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);

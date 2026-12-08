@@ -152,6 +152,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
    渲染层：只负责画 + 收输入，所有规则在 engine.js
    ============================================================ */
 const E = window.ArpgEngine, DATA = E.DATA;
+const NO_MECH = { icon: '', name: '无机制', tier: 0, desc: '', up: { name: '', desc: '' } };
+const MECH = k => (k && DATA.MECHANICS[k]) || NO_MECH;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = Math.min(2, devicePixelRatio || 1);
 function resize(){ W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR;
@@ -213,7 +215,6 @@ function loop(t){
   const dt = Math.min(0.05, (t-last)/1000); last = t;
   if(g && !g.paused && !g.over) E.step(g, dt);
   if(g){
-    if(g.pendingUpgrade && !shownUp) showUpgrade();
     if(g.stageReady && !shownClear) showClear();
     if(g.over && !shownOver) showOver();
     updateHud();
@@ -520,7 +521,7 @@ function renderGear(){
     const n = g.pool[sl].length;
     const badge = n > 0 ? `<span class="cnt">${n}</span>` : '';
     if(!it) return `<div class="slot" data-slot="${sl}">${SLOT_LABEL[sl]}${badge}</div>`;
-    const M = DATA.MECHANICS[it.mech];
+    const M = MECH(it.mech);
     return `<div class="slot on" data-slot="${sl}" style="box-shadow:inset 0 0 0 1.5px ${it.color}, 0 0 8px ${it.color}33;background:${MCOLOR[it.mech]}12">
       <span class="nm" style="color:${MCOLOR[it.mech]}">${M.icon}${M.name}</span>
       <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${it.color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.name}</span>${badge}</div>`;
@@ -529,27 +530,6 @@ function renderGear(){
 }
 
 /* ---------------- 弹窗 ---------------- */
-function showUpgrade(){
-  shownUp = true;
-  const ov = document.getElementById('overlay');
-  ov.className = 'show';
-  ov.innerHTML = `<h2>升级 · Lv ${g.level}</h2><div class="sub">选一项强化</div>
-    <div class="picks">${g.pendingUpgrade.map((u,i)=>
-      (()=>{
-        let tag = '', cls = 'pick', col = '#e8e8ec';
-        if (u.form) { tag = '形态'; cls = 'pick form'; col = '#c8a0ff'; }
-        else if (u.style) { tag = '流派'; cls = 'pick style'; col = '#ffd75c'; }
-        else if (u.trade) { tag = '交易'; cls = 'pick trade'; col = '#ff9a5c'; }
-        else if (u.mech) { tag = '强化'; cls = 'pick mech'; col = '#8ab4ff'; }
-        const tagHtml = tag ? `<span class="tg">${tag}</span>` : '';
-        return `<div class="${cls}" data-i="${i}">${tagHtml}<div class="t" style="color:${col}">${u.name}</div><div class="d">${u.desc}</div></div>`;
-      })()).join('')}</div>`;
-  ov.querySelectorAll('.pick').forEach(b => b.onclick = () => {
-    E.applyUpgrade(g, +b.dataset.i);
-    ov.className = ''; shownUp = false;
-  });
-}
-
 function showClear(){
   shownClear = true;
   const T = DATA.TUNE;
@@ -627,7 +607,7 @@ function renderSlot(){
       let cls = 'bcard';
       if(bagSel === i) cls += ' sel';
       if(fuseMode && bagSel !== null && bagSel !== i) cls += ' fuse';
-      const M = DATA.MECHANICS[it.mech];
+      const M = MECH(it.mech);
       const sc = it.affixes.map(a => `<div class="af">${a.name} +${a.v}${a.pct?'%':''}</div>`).join('');
       // 与当前装备对比
       let df = '';
@@ -662,7 +642,7 @@ function renderSlot(){
         df += `<div class="df">${parts.join('')}</div>`;
       }
       return `<div class="${cls}" data-i="${i}">
-        <div class="n" style="color:${MCOLOR[it.mech]}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.name}</span><span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
+        <div class="n" style="color:${MCOLOR[it.mech]}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.name}</span>${it.form?`<span class="q" style="color:#c8a0ff;border-color:#c8a0ff66">${it.form==='sweep'?'扇形':'回旋'}</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
         <div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发</div>
         <div class="s">${statText(it.main)}</div>${sc}${df}</div>`;
     }).join('');
@@ -675,7 +655,7 @@ function onSlotClick(i){
   if(fuseMode && bagSel !== null && bagSel !== i){
     if(g.gold < DATA.TUNE.fuseCost){ tip(`金币不足，合成需要 ${DATA.TUNE.fuseCost} 金（卖装备可换钱）`); return; }
     const r = E.fuse(g, curSlot, bagSel, i);
-    if(r){ bagSel = null; fuseMode = false; hideTip(); log2(`合成成功：${r.name}·${DATA.MECHANICS[r.mech].name}`); }
+    if(r){ bagSel = null; fuseMode = false; hideTip(); log2(`合成成功：${r.name}·${MECH(r.mech).name}`); }
     else tip('合成失败：需要两件同部位装备');
     renderSlot(); return;
   }
@@ -742,7 +722,8 @@ function renderChar(){
   // 攻击形态
   {
     const form = g.up.whirl ? '回旋斩（360° 全方位）' : g.up.sweep ? '横扫（前方扇形）' : '单体（主目标全额，周围 55%）';
-    h += `<div class="grp"><div class="gt">攻击形态</div><div class="chips"><span class="chip" style="color:${g.up.whirl ? '#ffd75c' : g.up.sweep ? '#8ab4ff' : '#9a9aa4'}">${form}</span></div></div>`;
+    const formTip = (g.up.whirl || g.up.sweep) ? '　<span style="color:#6a7a8a">来自装备</span>' : '　<span style="color:#6a7a8a">装备附带形态可解锁</span>';
+    h += `<div class="grp"><div class="gt">攻击形态</div><div class="chips"><span class="chip" style="color:${g.up.whirl ? '#ffd75c' : g.up.sweep ? '#8ab4ff' : '#9a9aa4'}">${form}${formTip}</span></div></div>`;
   }
 
   // 流派
@@ -781,7 +762,7 @@ function renderChar(){
     const it = g.gear[sl];
     if (!it) h += `<div class="kv"><span>${DATA.SLOT_NAME[sl]}</span><b style="color:#4a4a56">空</b></div>`;
     else {
-      const M = DATA.MECHANICS[it.mech];
+      const M = MECH(it.mech);
       h += `<div class="kv"><span style="color:${it.color}">${it.name}</span><b style="color:${MCOLOR[it.mech]}">${M.icon}${M.name}</b></div>`;
     }
   }

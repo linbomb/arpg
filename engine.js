@@ -203,7 +203,6 @@
     { id: 'range',  name: '攻击范围', min: 3, max: 9, int: true },
     { id: 'lifesteal', name: '吸血', min: 1, max: 3, pct: true },
     { id: 'dr',     name: '减伤',   min: 2, max: 5,  pct: true },
-    { id: 'gold',   name: '金币加成', min: 5, max: 15, pct: true },
     { id: 'xp',     name: '经验加成', min: 5, max: 15, pct: true },
     { id: 'thorns', name: '反伤',   min: 3, max: 8,  int: true }
   ];
@@ -281,7 +280,7 @@
     killsPerStage: 115,
     stageLimit: 100,
     maxDepth: 36,
-    enemyHpGrow: 0.252,
+    enemyHpGrow: 0.228,
     enemyAtkGrow: 0.085,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
@@ -587,8 +586,10 @@
         // 套装向：必定凑一套（已有套装优先补缺部位）
         it = makeItem(g, g.depth, slot, Math.max(2, ri), null, { forceSet: true });
       } else {
-        // 品质向：纯随机，可能出传说/独特
-        it = makeItem(g, g.depth, slot, ri, null);
+        // 品质向：高方差——要么极品要么垃圾，考验选卡眼光
+        const roll = g.rng();
+        const qri = mode === 'start' ? 1 : (roll < 0.40 ? 3 : (roll < 0.65 ? 2 : 0));
+        it = makeItem(g, g.depth, slot, qri, null);
       }
       out.push(it);
     }
@@ -600,7 +601,6 @@
     if (!it) return false;
     const old = g.gear[it.slot];
     g.gear[it.slot] = it;
-    if (old) g.gold += sellPrice(old, g.depth);
     g.choices = null; g.choosing = false; g.paused = false;
     recalc(g);
     addLog(g, old ? `装备 ${it.name}（换下 ${old.name}）` : `装备 ${it.name}`);
@@ -608,10 +608,8 @@
   }
   function skipChoice(g) {
     if (!g.choices) return false;
-    const gold = TUNE.skipGold + g.depth * 2;
-    g.gold += gold;
     g.choices = null; g.choosing = false; g.paused = false;
-    addLog(g, `跳过选择（+${gold} 金币）`);
+    addLog(g, '跳过选择');
     return true;
   }
   function openChoices(g, mode) {
@@ -691,8 +689,8 @@
     return c;
   }
   const BOND_TIERS = [
-    { need: 2, mult: 1.40, atk: 0,    label: '共鸣' },
-    { need: 3, mult: 1.80, atk: 0.10, label: '强共鸣' },
+    { need: 2, mult: 1.55, atk: 0,    label: '共鸣' },
+    { need: 3, mult: 2.20, atk: 0.15, label: '强共鸣' },
     { need: 4, mult: 2.50, atk: 0.25, label: '全共鸣' }
   ];
   function bondMult(gear, mech) {
@@ -718,12 +716,12 @@
     const p = g.player, u = g.up;
     let atk = TUNE.baseAtk, hp = TUNE.baseHp, crit = TUNE.baseCrit,
       critdmg = TUNE.baseCritdmg, speed = TUNE.baseSpeed, aspeed = 0,
-      range = TUNE.baseRange, dr = 0, thorns = 0, goldPct = 0, xpPct = 0;
+      range = TUNE.baseRange, dr = 0, thorns = 0, xpPct = 0;
     for (const s of SLOTS) {
       const t = itemTotals(g.gear[s]);
       atk += t.atk; hp += t.hp; crit += t.crit; critdmg += t.critdmg; speed += t.speed; aspeed += t.aspeed;
       range += (t.range || 0); dr += (t.dr || 0); thorns += (t.thorns || 0);
-      goldPct += (t.gold || 0); xpPct += (t.xp || 0);
+      xpPct += (t.xp || 0);
     }
     atk += u.atk; hp += u.hp; crit += u.crit; critdmg += u.critdmg; aspeed += u.aspeed; speed += u.speed;
     range += (u.range || 0);
@@ -742,7 +740,6 @@
     if (cur.range) range *= (1 + cur.range / 100);
     if (cur.dr) dr += cur.dr;
     g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
-    g.up.goldMult = (u.goldMult || 1) * (1 + goldPct / 100);
     g.up.xpMult = (1 + xpPct / 100);
     // 套装：2 件 / 4 件
     g._setLifesteal = 0; g._setCritSplash = false; g._setThorns = 0; g._setBounce = false;
@@ -753,10 +750,10 @@
       const n = sc[st.id] || 0;
       if (n < 2) continue;
       g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 3 ? st.b4 : null });
-      if (st.id === 'blood') { atk *= 1.22; if (n >= 3) { aspeed += 55; g._setLifesteal = 0.09; } }
-      if (st.id === 'shadow') { crit += 18; if (n >= 3) { critdmg += 130; g._setCritSplash = true; } }
-      if (st.id === 'stone') { hp *= 1.35; if (n >= 3) { dr += 38; g._setThorns = 0.7; } }
-      if (st.id === 'storm') { speed *= 1.18; aspeed += 18; if (n >= 3) { range *= 1.65; g._setBounce = true; } }
+      if (st.id === 'blood') { atk *= 1.26; if (n >= 3) { aspeed += 55; g._setLifesteal = 0.10; } }
+      if (st.id === 'shadow') { crit += 22; if (n >= 3) { critdmg += 130; g._setCritSplash = true; } }
+      if (st.id === 'stone') { hp *= 1.42; if (n >= 3) { dr += 38; g._setThorns = 0.7; } }
+      if (st.id === 'storm') { speed *= 1.22; aspeed += 22; if (n >= 3) { range *= 1.65; g._setBounce = true; } }
     }
     if (g.swiftT > 0) aspeed += 100;
     if (hasUnique(g, 'greed')) { hp *= 0.85; }
@@ -1004,14 +1001,12 @@
         color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5 });
     }
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
-    g.gold += Math.round((TUNE.goldPerKill + Math.floor(g.rng() * TUNE.goldVar) + Math.floor(g.depth / 6)) * (g.up.goldMult || 1));
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
     // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
     if (e.boss) {
-      g.gold += Math.round((40 + g.depth * 8) * (g.up.goldMult || 1));
       pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
     }
     const dropN = 0;   // 肉鸽模式：装备改为每层三选一，不再随机掉落
@@ -1137,8 +1132,9 @@
      ============================================================ */
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow, d - 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow, d - 1);
+    const late = Math.max(0, d - 16) * 0.0025;   // 后期陡增：放大"会不会选装备"的差距
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
@@ -1178,8 +1174,9 @@
   const BOSS_HP_BASE = 42;   // 参照石魔基础血量
   function spawnBoss(g) {
     const d = g.depth;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow, d - 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow, d - 1);
+    const late = Math.max(0, d - 16) * 0.0025;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = 230;
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
@@ -1476,17 +1473,15 @@
       let bestS = cur ? itemScore(cur) : 0;
       for (const p of g.pool[it.slot]) { const sc = itemScore(p); if (sc > bestS) bestS = sc; }
       if (itemScore(it) <= bestS) {
-        const price = Math.max(1, Math.round(sellPrice(it, g.depth) * 0.3));
-        g.gold += price;
         g.autoSold = (g.autoSold || 0) + 1;
-        addLog(g, `自动卖出 ${it.name}（+${price} 金币）`);
+        addLog(g, `丢弃 ${it.name}（战力低于同槽）`);
         pushFx(g, { t: 'ring', x: d.x, y: d.y, color: '#c8a05a', life: 0.25, max: 0.25, r: 14 });
         // 顺手清掉包裹里同槽更差的无特效件
         const arr0 = g.pool[it.slot];
         for (let k = arr0.length - 1; k >= 0; k--) {
           const p0 = arr0[k];
           if (p0 && !p0.mech && !p0.unique && !p0.setId && itemScore(p0) <= bestS) {
-            g.gold += Math.max(1, Math.round(sellPrice(p0, g.depth) * 0.3)); g.autoSold = (g.autoSold || 0) + 1; arr0.splice(k, 1);
+            g.autoSold = (g.autoSold || 0) + 1; arr0.splice(k, 1);
           }
         }
         return;
@@ -1554,36 +1549,6 @@
   /* ============================================================
      关卡推进
      ============================================================ */
-  /* ---- 洗练：花金币重掷一条词缀（可换类型）---- */
-  function rerollAffix(g, slot, idx) {
-    const it = g.gear[slot];
-    if (!it || !it.affixes[idx]) return null;
-    const cost = Math.round(TUNE.rerollCost * (1 + it.rarity * 0.4));
-    if (g.gold < cost) return { err: 'gold', cost };
-    g.gold -= cost;
-    // 随机换一个词缀类型 + 新数值
-    const pool = AFFIXES.filter(a => !it.affixes.some((x, i) => i !== idx && x.id === a.id));
-    const a = pool[Math.floor(g.rng() * pool.length)];
-    const scale = 1 + (g.depth - 1) * 0.24;
-    const raw = a.min + g.rng() * (a.max - a.min);
-    const nv = a.int ? Math.round(raw * scale) : Math.round(raw * scale * 10) / 10;
-    const old = it.affixes[idx];
-    it.affixes[idx] = { id: a.id, name: a.name, v: nv, pct: !!a.pct };
-    recalc(g);
-    return { cost, from: old, to: it.affixes[idx] };
-  }
-
-  /* ---- 赌博商人：花金币买一件随机装备 ---- */
-  function gamble(g, slot) {
-    const cost = Math.round(TUNE.gambleCost * (1 + g.depth * 0.12));
-    if (g.gold < cost) return { err: 'gold', cost };
-    g.gold -= cost;
-    const ri = g.rng() < 0.12 ? 3 : g.rng() < 0.4 ? 2 : 1;
-    const it = makeItem(g.rng, g.depth + 2, slot, ri, biasMechFor(g));
-    g.pool[slot].push(it);
-    return { cost, item: it };
-  }
-
   function nextStage(g) {
     g.depth++;
     if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
@@ -1615,28 +1580,6 @@
     if (slot === 'weapon') { addLog(g, `武器技能：${weaponSkills(g).map(k => k.name).join(' / ')}`); }
     return true;
   }
-  function sellPrice(it, depth) {
-    return Math.round([5, 12, 30, 60][it.rarity] * (1 + depth * 0.2));
-  }
-  function sell(g, slot, idx) {
-    const it = (g.pool[slot] || [])[idx];
-    if (!it) return 0;
-    const v = sellPrice(it, g.depth);
-    g.gold += v; g.pool[slot].splice(idx, 1);
-    return v;
-  }
-  function fuse(g, slot, a, b) {
-    const arr = g.pool[slot] || [];
-    const A = arr[a], B = arr[b];
-    if (!A || !B || a === b || g.gold < TUNE.fuseCost) return null;
-    const ri = Math.min(3, Math.max(A.rarity, B.rarity) + 1);
-    g.gold -= TUNE.fuseCost;
-    const it = makeItem(g, g.depth, slot, ri, biasMechFor(g));
-    [a, b].sort((x, y) => y - x).forEach(k => arr.splice(k, 1));
-    arr.push(it);
-    return it;
-  }
-
   /* ============================================================
      导出
      ============================================================ */
@@ -1644,7 +1587,7 @@
     DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
-    applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,
+    applyUpgrade, nextStage, stayStage, equip,
     makeChoices, chooseItem, skipChoice,
     SLOTS
   };

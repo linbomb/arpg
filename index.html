@@ -136,7 +136,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">36</span></span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span><span>金币 <b id="gold">0</b></span></div>
+  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">36</span></span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
   <div class="hpbar"><i id="hp" style="width:100%"></i></div>
   <div class="xpbar"><i id="xp" style="width:0%"></i></div>
 </div>
@@ -151,23 +151,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <div id="skillbar"></div>
 <div id="gear"></div>
 <div id="panel">
-  <div class="ph"><span class="t" id="ptitle">装备</span><span class="g" id="gold2">0 金币</span><button id="bagclose">关闭</button></div>
-  <div class="acts">
-    <button id="btnAutoFuse">一键合成</button>
-    <button id="btnAutoSell">一键清理普通</button>
-  </div>
+  <div class="ph"><span class="t" id="ptitle">装备</span><button id="bagclose">关闭</button></div>
   <div id="baglist"></div>
   <div id="bagtip"></div>
   <div id="actbar"></div>
 </div>
 <div id="choice">
   <div class="ct" id="ctitle">选择一件装备</div>
-  <div class="cs">每层只能选一件 · 跳过换金币</div>
+  <div class="cs">每层只能选一件</div>
   <div id="ccards"></div>
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090109"></script>
+<script src="engine.js?v=202612090650"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -758,7 +754,7 @@ function showChoice(){
       <div class="cmp" style="color:${diff>=0?'#7ee0a0':'#e08080'}">${cur?'替换当前 ':'空槽 '}${diff>=0?'+':''}${diff}</div>
     </div>`;
   }).join('');
-  document.getElementById('cskip').textContent = `跳过（+${DATA.TUNE.skipGold + g.depth*2} 金币）`;
+  document.getElementById('cskip').textContent = '跳过';
   el.classList.add('show');
 }
 function hideChoice(){
@@ -786,13 +782,13 @@ function updateHud(){
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;
   document.getElementById('lv').textContent = g.level;
   document.getElementById('prog').textContent = g.bossActive ? '层主' : (g.kills + '/' + g.killsNeed);
-  document.getElementById('gold').textContent = g.gold;
+
   const rc = document.getElementById('resCombo');
   const rs = document.getElementById('resShield');
   const r = g.res;
   rc.innerHTML = r.comboMax > 0 ? `连击 <b>${'●'.repeat(r.combo)}${'○'.repeat(Math.max(0,r.comboMax-r.combo))}</b>` : '';
   rs.innerHTML = r.shieldMax > 0 ? `<span class="sh">护盾 ${Math.round(r.shield)}/${Math.round(r.shieldMax)}</span>` : '';
-  document.getElementById('gold2').innerHTML = `${g.gold} 金币 <span style="color:#6a6a76;font-size:10.5px">· 合成 ${DATA.TUNE.fuseCost}</span>`;
+
 
   // 羁绊
   const bd = document.getElementById('bonds');
@@ -884,7 +880,7 @@ function showOver(){
   shownOver = true;
   if(g.win){
     ovShow(`<h2 style="color:#ffd75c">通关！</h2>
-      <div class="stat">深度 <b>${DATA.TUNE.maxDepth}</b> 全部清空<br>击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b> · 金币 <b>${g.gold}</b><br>
+      <div class="stat">深度 <b>${DATA.TUNE.maxDepth}</b> 全部清空<br>击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b><br>
       共鸣：${g.bonds.map(b=>b.name).join(' · ') || '无'}</div>
       <button class="btn2" id="again">再来一局</button>`, ov => {
       document.getElementById('again').onclick = () => { ov.className=''; restart(); };
@@ -892,7 +888,7 @@ function showOver(){
   } else {
     ovShow(`<h2 style="color:#e07070">你死了</h2>
       <div class="stat">止步深度 <b>${g.depth}</b> / ${DATA.TUNE.maxDepth}<br>
-      击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b> · 金币 <b>${g.gold}</b><br>
+      击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b><br>
       共鸣：${g.bonds.map(b=>b.name).join(' · ') || '无'}</div>
       <div class="stat" style="font-size:11px;color:#6a6a76">装备：${DATA.SLOTS.map(s=>g.gear[s]?`<span style="color:${g.gear[s].color}">${g.gear[s].name}</span>`:'—').join(' · ')}</div>
       <button class="btn2" id="again">再来一局</button>`, ov => {
@@ -988,15 +984,8 @@ function renderSlot(){
 }
 
 function onSlotClick(i){
-  if(fuseMode && bagSel !== null && bagSel !== i){
-    if(g.gold < DATA.TUNE.fuseCost){ tip(`金币不足，合成需要 ${DATA.TUNE.fuseCost} 金（卖装备可换钱）`); return; }
-    const r = E.fuse(g, curSlot, bagSel, i);
-    if(r){ bagSel = null; fuseMode = false; hideTip(); log2(`合成成功：${r.name}·${MECH(r.mech).name}`); }
-    else tip('合成失败：需要两件同部位装备');
-    renderSlot(); return;
-  }
   bagSel = (bagSel === i ? null : i);
-  if(!fuseMode) hideTip();
+  hideTip();
   renderSlot();
 }
 
@@ -1004,23 +993,13 @@ function renderAct(){
   const ab = document.getElementById('actbar');
   if(bagSel === null || !g.pool[curSlot][bagSel]){ ab.className = ''; ab.innerHTML = ''; return; }
   const it = g.pool[curSlot][bagSel];
-  const hasPair = g.pool[curSlot].length > 1 && it.rarity < 3;
-  const canFuse = hasPair && g.gold >= DATA.TUNE.fuseCost;
-  const fuseLabel = !hasPair ? '合成（需同类两件）' : (g.gold < DATA.TUNE.fuseCost ? `合成（差 ${DATA.TUNE.fuseCost - g.gold} 金）` : `合成 ${DATA.TUNE.fuseCost} 金`);
   ab.className = 'show';
   ab.innerHTML = `<button class="ok" data-a="equip">装备</button>
-    <button class="sell" data-a="sell">卖 ${E.sellPrice(it, g.depth)} 金</button>
-    <button class="fuse" data-a="fuse" ${canFuse?'':'disabled'}>${fuseLabel}</button>`;
+    <button class="sell" data-a="discard">丢弃</button>`;
   ab.querySelectorAll('button').forEach(b => b.onclick = () => {
     const a = b.dataset.a;
-    if(a === 'equip'){ E.equip(g, curSlot, bagSel); bagSel = null; fuseMode = false; hideTip(); renderSlot(); renderGear(); }
-    else if(a === 'sell'){ E.sell(g, curSlot, bagSel); bagSel = null; fuseMode = false; hideTip(); renderSlot(); }
-    else if(a === 'fuse'){
-      fuseMode = true;
-      const tp = document.getElementById('bagtip'); tp.style.display = 'block';
-      tp.textContent = `再选一件同类装备（消耗 ${DATA.TUNE.fuseCost} 金币，稀有度升一档）`;
-      renderSlot();
-    }
+    if(a === 'equip'){ E.equip(g, curSlot, bagSel); bagSel = null; hideTip(); renderSlot(); renderGear(); }
+    else if(a === 'discard'){ g.pool[curSlot].splice(bagSel, 1); bagSel = null; hideTip(); renderSlot(); }
   });
 }
 
@@ -1128,47 +1107,6 @@ function renderChar(){
 }
 document.getElementById('charBtn').onclick = () => { renderChar(); document.getElementById('charp').classList.add('show'); };
 document.getElementById('charClose').onclick = () => document.getElementById('charp').classList.remove('show');
-
-/* ---------------- 批量操作 ---------------- */
-function autoFuse(){
-  let n = 0;
-  for (const slot of E.SLOTS) {
-    for (let guard = 0; guard < 20; guard++) {
-      const arr = g.pool[slot];
-      if (arr.length < 2 || g.gold < DATA.TUNE.fuseCost) break;
-      arr.sort((a, b) => a.rarity - b.rarity);
-      if (arr[0].rarity >= 3) break;
-      if (arr[1].rarity > arr[0].rarity) break;   // 只合同稀有度
-      const r = E.fuse(g, slot, 0, 1);
-      if (!r) break;
-      n++;
-    }
-  }
-  return n;
-}
-function autoSell(){
-  let n = 0, gold = 0;
-  for (const slot of E.SLOTS) {
-    const cur = g.gear[slot];
-    const cs = cur ? E.itemScore(cur) : -1e9;
-    const arr = g.pool[slot];
-    for (let i = arr.length - 1; i >= 0; i--) {
-      const it = arr[i];
-      if (it.rarity <= 1 && E.itemScore(it) <= cs + 2) { gold += E.sell(g, slot, i); n++; }
-    }
-  }
-  return { n, gold };
-}
-document.getElementById('btnAutoFuse').onclick = () => {
-  const n = autoFuse();
-  bagSel = null; fuseMode = false; hideTip(); renderSlot(); renderGear();
-  tip(n ? `合成了 ${n} 次（消耗 ${n * DATA.TUNE.fuseCost} 金）` : `没有可合成的（需要同部位同稀有度两件 + ${DATA.TUNE.fuseCost} 金）`);
-};
-document.getElementById('btnAutoSell').onclick = () => {
-  const r = autoSell();
-  bagSel = null; fuseMode = false; hideTip(); renderSlot(); renderGear();
-  tip(r.n ? `卖掉 ${r.n} 件，得到 ${r.gold} 金` : '没有需要清理的普通装备');
-};
 
 /* ---------------- 机制图鉴 ---------------- */
 

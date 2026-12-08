@@ -511,8 +511,8 @@ function renderGear(){
     if(!it) return `<div class="slot" data-slot="${sl}">${SLOT_ICON[sl]} ${SLOT_LABEL[sl]}${badge}</div>`;
     const M = MECH(it.mech);
     return `<div class="slot on" data-slot="${sl}" style="box-shadow:inset 0 0 0 1.5px ${it.color}, 0 0 8px ${it.color}33;background:${MCOL(it.mech)}12">
-      <span class="nm" style="color:${MCOL(it.mech)}">${M.icon}${M.name}</span>
-      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${it.color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.icon || ''} ${it.name}</span>${badge}</div>`;
+      <span class="nm" style="color:${it.color}">${it.icon || ''} ${it.base}</span>
+      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${MCOL(it.mech)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.mech ? M.icon + M.name : it.rname}</span>${badge}</div>`;
   }).join('');
   el.querySelectorAll('.slot').forEach(d => d.onclick = () => openSlot(d.dataset.slot));
 }

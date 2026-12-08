@@ -116,19 +116,32 @@ function manageSet(g) {
   for (const sl of E.SLOTS) { const it = g.gear[sl]; if (it && it.setId) cnt[it.setId] = (cnt[it.setId] || 0) + 1; }
   let target = null, mx = 0;
   for (const k in cnt) if (cnt[k] > mx) { mx = cnt[k]; target = k; }
+  // 还没开始凑：先从池子里捡一件套装件穿上
+  if (!target) {
+    for (const sl of E.SLOTS) {
+      const arr = g.pool[sl] || [];
+      const idx = arr.findIndex(x => x.setId);
+      if (idx >= 0) { E.equip(g, sl, idx); target = arr[idx].setId; break; }
+    }
+  }
   for (const slot of E.SLOTS) {
     const arr = g.pool[slot];
     if (!arr || !arr.length) continue;
+    const cur = g.gear[slot];
+    const curIsSet = !!(cur && target && cur.setId === target);
     let best = -1, bestS = -1e9;
     for (let i = 0; i < arr.length; i++) {
       const it = arr[i];
       let sc = E.itemScore(it);
-      if (target && it.setId === target) sc += 40;
+      if (target && it.setId === target) sc += (g.depth >= 4 ? 26 : 12);
       if (sc > bestS) { bestS = sc; best = i; }
     }
-    const cur = g.gear[slot];
     let curS = cur ? E.itemScore(cur) : -1e9;
-    if (target && cur && cur.setId === target) curS += 26;
+    if (curIsSet) curS += (g.depth >= 4 ? 26 : 12);
+    // 已成型（4件）才锁定；否则属性差距大时允许换掉
+    const setN = cnt[target] || 0;
+    if (curIsSet && setN >= 4) continue;
+    if (curIsSet && !(arr[best] && bestS > curS + 8)) continue;
     if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
   }
   cleanup(g);

@@ -202,16 +202,16 @@
   const SETS = [
     { id: 'blood', name: '血族', color: '#e05a5a',
       pieces: { weapon: '血族之牙', armor: '血族胸甲', ring: '血族指环', boots: '血族战靴' },
-      b2: '攻击 +20%', b4: '击杀回复 6% 生命，攻速 +35%' },
+      b2: '攻击 +22%', b4: '击杀回复 9% 生命，攻速 +55%' },
     { id: 'shadow', name: '暗影', color: '#8a7ad0',
       pieces: { weapon: '暗影匕首', armor: '暗影斗篷', ring: '暗影指环', boots: '暗影之靴' },
-      b2: '暴击率 +15%', b4: '暴击伤害 +80%，暴击溅射' },
+      b2: '暴击率 +18%', b4: '暴击伤害 +130%，暴击溅射' },
     { id: 'stone', name: '磐石', color: '#8a9aa8',
       pieces: { weapon: '磐石之锤', armor: '磐石重甲', ring: '磐石指环', boots: '磐石战靴' },
-      b2: '最大生命 +30%', b4: '减伤 +25%，受伤反弹 40%' },
+      b2: '最大生命 +35%', b4: '减伤 +38%，受伤反弹 70%' },
     { id: 'storm', name: '风暴', color: '#5cc8e0',
       pieces: { weapon: '风暴之矛', armor: '风暴战衣', ring: '风暴指环', boots: '风暴之靴' },
-      b2: '移速 +15%，攻速 +15%', b4: '攻击范围 +40%，命中额外弹射' }
+      b2: '移速 +18%，攻速 +18%', b4: '攻击范围 +65%，命中额外弹射' }
   ];
 
   /* ---- 传说独特特效（暗金风格）---- */
@@ -432,11 +432,13 @@
     if (r > 0.62) return 1;
     return 0;
   }
-  function makeItem(rng, depth, forceSlot, forceRarity, biasMech) {
+  function makeItem(gOrRng, depth, forceSlot, forceRarity, biasMech) {
+    const g = (gOrRng && gOrRng.rng) ? gOrRng : null;
+    const rng = g ? g.rng : gOrRng;
     const ri = forceRarity != null ? forceRarity : rollRarity(rng);
     const R = RARITY[ri];
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
-    const base = pool[Math.floor(rng() * pool.length)];
+    let base = pool[Math.floor(rng() * pool.length)];
     const tier = rollTier(rng, ri);
     // 机制是稀有属性：普通没有，传说必有
     let mech = null;
@@ -466,11 +468,19 @@
     const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
     let unique = null;
     if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
-    // 套装件：稀有以上 12% 概率，且不与传说独特冲突
-    let setId = null, setName = null;
-    if (!unique && ri >= 2 && rng() < 0.22) {
-      const st = SETS[Math.floor(rng() * SETS.length)];
-      if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
+    // 套装件：已有套装时 55% 补缺部位；否则 18% 新开一套
+    let setId = null, setName = null, slotOverride = null;
+    if (!unique && rng() < 0.55) {
+      const bias = g ? biasSetPiece(g, rng, forceSlot || null) : null;
+      if (bias) { setId = bias.setId; setName = bias.name; slotOverride = bias.slot; }
+      else if (rng() < 0.32) {
+        const st = SETS[Math.floor(rng() * SETS.length)];
+        if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
+      }
+    }
+    if (slotOverride && !forceSlot) {
+      const cands = BASES.filter(b => b.slot === slotOverride);
+      if (cands.length) base = cands[Math.floor(rng() * cands.length)];
     }
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
     return {
@@ -478,7 +488,7 @@
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
-      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale) },
+      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.2 : 1)) },
       affixes
     };
   }
@@ -498,6 +508,20 @@
       + (t.gold || 0) * 0.3 + (t.xp || 0) * 0.3
       ;
   }
+  // 套装掉落偏向：优先给已有套装的缺失部位
+  function biasSetPiece(g, rng, slot) {
+    const cnt = {};
+    for (const sl of SLOTS) { const it = g.gear[sl]; if (it && it.setId) cnt[it.setId] = (cnt[it.setId] || 0) + 1; }
+    let target = null, mx = 0;
+    for (const k in cnt) if (cnt[k] > mx) { target = k; mx = cnt[k]; }
+    if (!target) return null;
+    const st = SETS.find(x => x.id === target);
+    if (!st) return null;
+    const missing = SLOTS.filter(sl => (!slot || sl === slot) && !(g.gear[sl] && g.gear[sl].setId === target) && st.pieces[sl]);
+    if (!missing.length) return null;
+    return { setId: target, slot: missing[Math.floor(rng() * missing.length)], name: st.pieces[missing[Math.floor(rng() * missing.length)]] };
+  }
+
   // 掉落偏向：优先补齐玩家已装备但件数最少的机制（利于 2+2 流派成型）
   function biasMechFor(g) {
     const c = mechCounts(g.gear);
@@ -573,10 +597,10 @@
       const n = sc[st.id] || 0;
       if (n < 2) continue;
       g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 4 ? st.b4 : null });
-      if (st.id === 'blood') { atk *= 1.20; if (n >= 4) { aspeed += 35; g._setLifesteal = 0.06; } }
-      if (st.id === 'shadow') { crit += 15; if (n >= 4) { critdmg += 80; g._setCritSplash = true; } }
-      if (st.id === 'stone') { hp *= 1.30; if (n >= 4) { dr += 25; g._setThorns = 0.4; } }
-      if (st.id === 'storm') { speed *= 1.15; aspeed += 15; if (n >= 4) { range *= 1.4; g._setBounce = true; } }
+      if (st.id === 'blood') { atk *= 1.22; if (n >= 4) { aspeed += 55; g._setLifesteal = 0.09; } }
+      if (st.id === 'shadow') { crit += 18; if (n >= 4) { critdmg += 130; g._setCritSplash = true; } }
+      if (st.id === 'stone') { hp *= 1.35; if (n >= 4) { dr += 38; g._setThorns = 0.7; } }
+      if (st.id === 'storm') { speed *= 1.18; aspeed += 18; if (n >= 4) { range *= 1.65; g._setBounce = true; } }
     }
     if (g.swiftT > 0) aspeed += 100;
     if (hasUnique(g, 'greed')) { hp *= 0.85; }
@@ -1216,7 +1240,7 @@
     if (!A || !B || a === b || g.gold < TUNE.fuseCost) return null;
     const ri = Math.min(3, Math.max(A.rarity, B.rarity) + 1);
     g.gold -= TUNE.fuseCost;
-    const it = makeItem(g.rng, g.depth, slot, ri, biasMechFor(g));
+    const it = makeItem(g, g.depth, slot, ri, biasMechFor(g));
     [a, b].sort((x, y) => y - x).forEach(k => arr.splice(k, 1));
     arr.push(it);
     return it;

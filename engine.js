@@ -162,22 +162,22 @@
   const RARITY_TIER_BOOST = [0, 0.04, 0.10, 0.18];
 
   const BASES = [
-    { slot: 'weapon', name: '短剑', stat: 'atk',     v: 8 },
-    { slot: 'weapon', name: '战斧', stat: 'atk',     v: 12 },
-    { slot: 'weapon', name: '匕首', stat: 'atk',     v: 7 },
-    { slot: 'weapon', name: '长枪', stat: 'atk',     v: 10 },
-    { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30 },
-    { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42 },
-    { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26 },
-    { slot: 'armor',  name: '板甲', stat: 'hp',      v: 54 },
-    { slot: 'ring',   name: '指环', stat: 'atk',     v: 7 },
-    { slot: 'ring',   name: '护符', stat: 'hp',      v: 26 },
-    { slot: 'ring',   name: '宝石戒', stat: 'atk',   v: 6 },
-    { slot: 'ring',   name: '骨戒', stat: 'atk',     v: 8 },
-    { slot: 'boots',  name: '轻靴', stat: 'speed',   v: 10 },
-    { slot: 'boots',  name: '重靴', stat: 'hp',      v: 28 },
-    { slot: 'boots',  name: '疾行靴', stat: 'speed', v: 16 },
-    { slot: 'boots',  name: '铁靴', stat: 'hp',      v: 36 }
+    { slot: 'weapon', name: '短剑', stat: 'atk',     v: 8,  icon: '🗡' },
+    { slot: 'weapon', name: '战斧', stat: 'atk',     v: 12, icon: '🪓' },
+    { slot: 'weapon', name: '匕首', stat: 'atk',     v: 7,  icon: '🔪' },
+    { slot: 'weapon', name: '长枪', stat: 'atk',     v: 10, icon: '⚔' },
+    { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30, icon: '🧥' },
+    { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42, icon: '🛡' },
+    { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26, icon: '👘' },
+    { slot: 'armor',  name: '板甲', stat: 'hp',      v: 54, icon: '🛡' },
+    { slot: 'ring',   name: '指环', stat: 'atk',     v: 7,  icon: '💍' },
+    { slot: 'ring',   name: '护符', stat: 'hp',      v: 26, icon: '📿' },
+    { slot: 'ring',   name: '宝石戒', stat: 'atk',   v: 6,  icon: '💎' },
+    { slot: 'ring',   name: '骨戒', stat: 'atk',     v: 8,  icon: '🦴' },
+    { slot: 'boots',  name: '轻靴', stat: 'speed',   v: 10, icon: '👟' },
+    { slot: 'boots',  name: '重靴', stat: 'hp',      v: 28, icon: '🥾' },
+    { slot: 'boots',  name: '疾行靴', stat: 'speed', v: 16, icon: '👢' },
+    { slot: 'boots',  name: '铁靴', stat: 'hp',      v: 36, icon: '🥾' }
   ];
   const SLOTS = ['weapon', 'armor', 'ring', 'boots'];
   const SLOT_NAME = { weapon: '武器', armor: '护甲', ring: '饰品', boots: '鞋子' };
@@ -238,7 +238,7 @@
     killsPerStage: 110,
     stageLimit: 95,
     maxDepth: 36,
-    enemyHpGrow: 0.292,
+    enemyHpGrow: 0.268,
     enemyAtkGrow: 0.094,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
@@ -282,7 +282,7 @@
         .sort((a, b) => dist(a, g.player) - dist(b, g.player));
       const n = (g.awake === 'split' ? 4 : 2) + (ctx.bonus || 0) + (g.up.master === 'bomber' ? 3 : 0);
       for (let i = 0; i < n && i < others.length; i++) {
-        dealDamage(g, others[i], ctx.dmg * 0.6 * ctx.power);
+        dealDamage(g, others[i], ctx.dmg * 0.72 * ctx.power);
         // 连锁爆破
         if (g.syn.has('splitBlast') && others[i] && others[i].hp > 0) {
           EXEC.explode(g, { target: others[i], dmg: ctx.dmg * 0.5, power: ctx.power * 0.6, bonus: 0 });
@@ -293,7 +293,7 @@
       if (!ctx.target || ctx.target.hp <= 0) return;
       const jumps = 3 + (ctx.bonus || 0) + (g.up.master === 'ranger' ? 3 : 0);
       const awake = g.awake === 'chain';
-      let cur = ctx.target, dmg = ctx.dmg * 0.80;
+      let cur = ctx.target, dmg = ctx.dmg * 0.86;
       const hit = new Set([cur]);
       for (let i = 0; i < jumps; i++) {
         let next = null, nd = 1e9;
@@ -330,7 +330,7 @@
         const a2 = Math.atan2(e.y - p.y, e.x - p.x);
         let da = Math.abs(a2 - ang); if (da > Math.PI) da = 2 * Math.PI - da;
         if (da < 0.42 && dist(e, p) <= p.range + 20) {
-          dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.78) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
+          dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.86) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
           if (g.syn.has('pierceMine')) g.mines.push({ x: e.x, y: e.y, dmg: ctx.dmg * 0.8 * ctx.power, life: 5, armed: 0.3 });
         }
       }
@@ -353,7 +353,7 @@
     },
     explode(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      const R = 62 * (1 + (ctx.bonus || 0)) * (g.awake === 'explode' ? 1.5 : 1) * (g.up.master === 'bomber' ? 1.6 : 1);
+      const R = 74 * (1 + (ctx.bonus || 0)) * (g.awake === 'explode' ? 1.5 : 1) * (g.up.master === 'bomber' ? 1.6 : 1);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === ctx.target) continue;
         if (dist(e, ctx.target) <= R) dealDamage(g, e, ctx.dmg * 0.5 * ctx.power);
@@ -474,7 +474,7 @@
     }
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
     return {
-      slot: base.slot, base: base.name, rarity: ri, name: fullName, rname: R.name, color: R.color,
+      slot: base.slot, base: base.name, icon: base.icon, rarity: ri, name: fullName, rname: R.name, color: R.color,
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),

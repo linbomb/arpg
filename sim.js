@@ -197,6 +197,9 @@ function runOne(seed, mode) {
     kills: g.killsTotal, bonds: g.bonds.length,
     syn: g.syn ? g.syn.size : 0, awake: g.awake || null,
     style: g.style || null, master: g.up.master || null,
+    maxSet: g.sets && g.sets.length ? Math.max(...g.sets.map(x => x.n)) : 0,
+    set4: !!(g.sets && g.sets.some(x => x.n >= 4)),
+    set2: !!(g.sets && g.sets.some(x => x.n >= 2)),
     plan: g._planStyle || null,
     dmg: Math.round(g.stats ? g.stats.dmg : 0)
   };
@@ -232,6 +235,25 @@ function summarize(rs, n, label) {
   const ts = rs.map(r => r.time).sort((a, b) => a - b);
   const q = p => ts[Math.min(ts.length - 1, Math.floor(ts.length * p))];
   console.log(`  时长 P10/P50/P90: ${(q(0.1) / 60).toFixed(1)} / ${(q(0.5) / 60).toFixed(1)} / ${(q(0.9) / 60).toFixed(1)} 分钟`);
+
+  // 成型 vs 未成型 的胜率对比
+  const groups = [
+    { k: 'set4', label: '4 件套成型' },
+    { k: 'set2', label: '2 件套以上' },
+    { k: 'master', label: '流派精通' }
+  ];
+  const lines = [];
+  for (const gr of groups) {
+    const on = rs.filter(r => gr.k === 'set2' ? r.set2 : gr.k === 'set4' ? r.set4 : !!r.master);
+    const off = rs.filter(r => gr.k === 'set2' ? !r.set2 : gr.k === 'set4' ? !r.set4 : !r.master);
+    if (!on.length) { lines.push(`${gr.label}: 0/${n}（0%）`); continue; }
+    const wOn = on.filter(r => r.win).length;
+    const wOff = off.length ? off.filter(r => r.win).length : 0;
+    lines.push(`${gr.label}: ${on.length}/${n}（${(on.length / n * 100).toFixed(0)}%）· 成型后胜率 ${(wOn / on.length * 100).toFixed(0)}%`
+      + (off.length ? ` · 未成型 ${(wOff / off.length * 100).toFixed(0)}%` : ''));
+  }
+  console.log('  成型分析：');
+  for (const l of lines) console.log('   ' + l);
 
   // 按流派拆
   const byPlan = {};

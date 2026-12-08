@@ -189,6 +189,7 @@ const MCOL = id => (id && MCOLOR[id]) || '#6a6a76';
 const STATN = { range:'范围', lifesteal:'吸血', dr:'减伤', gold:'金币', xp:'经验', thorns:'反伤', atk:'攻击', hp:'生命', crit:'暴击率', critdmg:'暴伤', speed:'移速', aspeed:'攻速' };
 const PCT = { crit:1, critdmg:1, aspeed:1, lifesteal:1, armor:1 };
 const SLOT_LABEL = DATA.SLOT_NAME;
+const SLOT_ICON = { weapon: '⚔', armor: '🛡', ring: '💍', boots: '👟' };
 
 /* ---------------- 主循环 ---------------- */
 let last = 0;
@@ -507,11 +508,11 @@ function renderGear(){
     const it = g.gear[sl];
     const n = g.pool[sl].length;
     const badge = n > 0 ? `<span class="cnt">${n}</span>` : '';
-    if(!it) return `<div class="slot" data-slot="${sl}">${SLOT_LABEL[sl]}${badge}</div>`;
+    if(!it) return `<div class="slot" data-slot="${sl}">${SLOT_ICON[sl]} ${SLOT_LABEL[sl]}${badge}</div>`;
     const M = MECH(it.mech);
     return `<div class="slot on" data-slot="${sl}" style="box-shadow:inset 0 0 0 1.5px ${it.color}, 0 0 8px ${it.color}33;background:${MCOL(it.mech)}12">
       <span class="nm" style="color:${MCOL(it.mech)}">${M.icon}${M.name}</span>
-      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${it.color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.name}</span>${badge}</div>`;
+      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${it.color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.icon || ''} ${it.name}</span>${badge}</div>`;
   }).join('');
   el.querySelectorAll('.slot').forEach(d => d.onclick = () => openSlot(d.dataset.slot));
 }
@@ -612,7 +613,7 @@ function renderSlot(){
         df += `<div class="df">${parts.join('')}</div>`;
       }
       return `<div class="${cls}" data-i="${i}">
-        <div class="n" style="color:${MCOL(it.mech)}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.name}</span>${it.unique?`<span class="q" style="color:#ff9a5c;border-color:#ff9a5c66">${it.uname}</span>`:''}${it.setId?`<span class="q" style="color:#5ce08a;border-color:#5ce08a66">套装</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
+        <div class="n" style="color:${MCOL(it.mech)}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.icon || ''} ${it.name}</span>${it.unique?`<span class="q" style="color:#ff9a5c;border-color:#ff9a5c66">${it.uname}</span>`:''}${it.setId?`<span class="q" style="color:#5ce08a;border-color:#5ce08a66">套装</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
         ${it.unique?`<div class="s" style="color:#ffb07a">◆ ${(DATA.UNIQUES||[]).find(x=>x.id===it.unique)?.desc||''}</div>`:''}
         <div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发</div>
         <div class="s">${statText(it.main)}</div>${sc}${df}</div>`;
@@ -750,7 +751,7 @@ function renderChar(){
     if (!it) h += `<div class="kv"><span>${DATA.SLOT_NAME[sl]}</span><b style="color:#4a4a56">空</b></div>`;
     else {
       const M = MECH(it.mech);
-      h += `<div class="kv"><span style="color:${it.color}">${it.name}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
+      h += `<div class="kv"><span style="color:${it.color}">${it.icon || ''} ${it.name}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
     }
   }
   h += `</div>`;

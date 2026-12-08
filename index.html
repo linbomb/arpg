@@ -41,21 +41,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #charp .kv b{color:#e8e8ec}
 #charp .chips{display:flex;flex-wrap:wrap;gap:6px}
 #charp .chip{font-size:11px;padding:4px 9px;border-radius:7px;background:#131318;color:#8a8a96}
-#codexBtn{position:absolute;top:70px;right:10px;font-size:10px;color:#6a6a76;border:1px solid #2a2a32;border-radius:8px;padding:2px 7px;background:rgba(20,20,24,.6);cursor:pointer}
-#codexBtn:active{background:#2a2a32}
-#codex{position:absolute;inset:0;background:rgba(8,8,10,.97);z-index:60;display:none;flex-direction:column;padding:14px}
-#codex.show{display:flex}
-#codex .cx{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-#codex .cx b{font-size:14px;color:#e8e8ec}
-#codex .cx button{background:#22222a;border:0;color:#aaa;padding:5px 12px;border-radius:8px;font-size:12px}
-#codex .list{overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch}
-#codex .tier{font-size:10px;color:#5a5a66;margin:12px 0 6px;letter-spacing:1px}
-#codex .row{display:flex;gap:10px;padding:9px 10px;background:#131318;border-radius:10px;margin-bottom:6px;align-items:flex-start}
-#codex .ic{font-size:17px;width:22px;text-align:center;line-height:1.3}
-#codex .tx{flex:1}
-#codex .tx .n{font-size:12.5px;font-weight:700}
-#codex .tx .d{font-size:10.5px;color:#8a8a96;margin-top:3px;line-height:1.5}
-#codex .tx .u{font-size:10px;color:#5a7a6a;margin-top:3px}
 #bonds{position:absolute;top:70px;left:0;right:0;display:flex;justify-content:center;gap:6px;pointer-events:none;padding:0 10px}
 .bd{font-size:9.5px;padding:2px 7px;border-radius:9px;background:rgba(14,14,18,.85);border:1px solid #24242c;color:#6a6a76;white-space:nowrap}
 .bd.on{color:#0a0a0c;font-weight:700}
@@ -123,15 +108,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 </div>
 <div id="res"><span id="resCombo"></span><span id="resShield"></span></div>
 <div id="bonds"></div>
-<div id="codexBtn">ⓘ 机制</div>
 <div id="charBtn">◈ 角色</div>
 <div id="charp">
   <div class="ch"><b>角色属性</b><button id="charClose">关闭</button></div>
   <div class="cbody" id="charBody"></div>
-</div>
-<div id="codex">
-  <div class="cx"><b>机制图鉴</b><button id="codexClose">关闭</button></div>
-  <div class="list" id="codexList"></div>
 </div>
 <div id="log"></div>
 <div id="gear"></div>
@@ -204,7 +184,8 @@ const MCOLOR = {
   explode:'#ffa040', shield:'#8ab4ff', combo:'#ffd75c', mine:'#e08030',
   summon:'#b9a0f0', whirl:'#5ce0c8'
 };
-const STATN = { range:'范围', lifesteal:'吸血', dr:'减伤', gold:'金币', xp:'经验', thorns:'反伤',  atk:'攻击', hp:'生命', crit:'暴击率', critdmg:'暴伤', speed:'移速', aspeed:'攻速', lifesteal:'吸血', armor:'减伤', regen:'回复' };
+const MCOL = id => (id && MCOLOR[id]) || '#6a6a76';
+const STATN = { range:'范围', lifesteal:'吸血', dr:'减伤', gold:'金币', xp:'经验', thorns:'反伤', atk:'攻击', hp:'生命', crit:'暴击率', critdmg:'暴伤', speed:'移速', aspeed:'攻速' };
 const PCT = { crit:1, critdmg:1, aspeed:1, lifesteal:1, armor:1 };
 const SLOT_LABEL = DATA.SLOT_NAME;
 
@@ -817,71 +798,6 @@ document.getElementById('btnAutoSell').onclick = () => {
 };
 
 /* ---------------- 机制图鉴 ---------------- */
-function renderCodex(){
-  const tiers = { 1:'常见 · tier 1', 2:'中等 · tier 2', 3:'稀有 · tier 3' };
-  let h = '';
-  for (const t of [1,2,3]) {
-    const arr = Object.values(DATA.MECHANICS).filter(m => m.tier === t);
-    if (!arr.length) continue;
-    h += `<div class="tier">${tiers[t]}</div>`;
-    for (const m of arr) {
-      h += `<div class="row">
-        <div class="ic" style="color:${MCOLOR[m.id]}">${m.icon}</div>
-        <div class="tx">
-          <div class="n" style="color:${MCOLOR[m.id]}">${m.name}</div>
-          <div class="d">${m.desc}</div>
-          <div class="u">强化：${m.up.name} — ${m.up.desc}</div>
-        </div>
-      </div>`;
-    }
-  }
-  // 联动
-  h += `<div class="tier">联动 · 两种机制各 1 件即激活</div>`;
-  for (const sy of DATA.SYNERGY) {
-    const on = g.syn && g.syn.has(sy.id);
-    const A = DATA.MECHANICS[sy.a], B = DATA.MECHANICS[sy.b];
-    h += `<div class="row" style="${on ? 'border:1px solid #4a6a9a;background:#141c28' : ''}">
-      <div class="ic" style="color:${on ? '#9ac0ff' : '#4a4a56'}">${on ? '✓' : '·'}</div>
-      <div class="tx">
-        <div class="n" style="color:${on ? '#9ac0ff' : '#8a8a96'}">${sy.name}${on ? '（已激活）' : ''}</div>
-        <div class="d">${A.icon}${A.name} + ${B.icon}${B.name}</div>
-        <div class="u">${sy.desc}</div>
-      </div>
-    </div>`;
-  }
-  // 流派
-  h += `<div class="tier">流派 · 两种机制各 1 件即成型</div>`;
-  for (const st of DATA.STYLES) {
-    const on = g.style === st.id;
-    const A = DATA.MECHANICS[st.need[0]], B = DATA.MECHANICS[st.need[1]];
-    h += `<div class="row" style="${on ? 'border:1px solid ' + st.color + '88;background:#141c20' : ''}">
-      <div class="ic" style="color:${on ? st.color : '#4a4a56'}">${on ? '◆' : '·'}</div>
-      <div class="tx">
-        <div class="n" style="color:${on ? st.color : '#8a8a96'}">${st.name}${on ? '（成型）' : ''}</div>
-        <div class="d">${A.icon}${A.name} + ${B.icon}${B.name}　·　${st.desc}</div>
-        <div class="u">弱点：${st.weak}　|　精通：${st.master.name} — ${st.master.desc}</div>
-      </div>
-    </div>`;
-  }
-
-  // 觉醒
-  h += `<div class="tier">觉醒 · 同一机制满 4 件</div>`;
-  for (const k in DATA.AWAKEN) {
-    const aw = DATA.AWAKEN[k], M = DATA.MECHANICS[k];
-    const on = g.awake === k;
-    h += `<div class="row" style="${on ? 'border:1px solid #8a6a2a;background:#1e1810' : ''}">
-      <div class="ic" style="color:${on ? '#ffd75c' : '#4a4a56'}">${on ? '★' : '·'}</div>
-      <div class="tx">
-        <div class="n" style="color:${on ? '#ffd75c' : '#8a8a96'}">${aw.name}${on ? '（已觉醒）' : ''}</div>
-        <div class="d">${M.icon}${M.name} ×4</div>
-        <div class="u">${aw.desc}</div>
-      </div>
-    </div>`;
-  }
-  document.getElementById('codexList').innerHTML = h;
-}
-document.getElementById('codexBtn').onclick = () => { renderCodex(); document.getElementById('codex').classList.add('show'); };
-document.getElementById('codexClose').onclick = () => document.getElementById('codex').classList.remove('show');
 
 /* ---------------- 启动 ---------------- */
 function restart(){

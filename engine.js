@@ -244,7 +244,7 @@
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
     spawnPerDepth: 0.022,
-    dropChance: 0.22,
+    dropChance: 0.13,
     healPerStage: 0.30,
     fuseCost: 25,
     rerollCost: 18,

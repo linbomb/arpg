@@ -134,6 +134,21 @@ function manageSet(g) {
   cleanup(g);
 }
 
+function manageRandEquip(g) {
+  // 随机搭配：随机换装，不看属性，也不清理垃圾（池子里混着差装备）
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (!arr || !arr.length) continue;
+    if (g.rng() < 0.4) E.equip(g, slot, Math.floor(g.rng() * arr.length));
+  }
+  // 偶尔会随手合成一下（不系统）
+  if (g.rng() < 0.25) cleanup(g);
+  else for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    while (arr.length > 8) E.sell(g, slot, Math.floor(g.rng() * arr.length));
+  }
+}
+
 function manageRandom(g) {
   // 乱选：有什么穿什么，不比较
   for (const slot of E.SLOTS) {
@@ -187,6 +202,7 @@ function runOne(seed, mode) {
       if (mode === 'power') managePower(g);
       else if (mode === 'set') manageSet(g);
       else if (mode === 'random') manageRandom(g);
+      else if (mode === 'randomequip') manageRandEquip(g);
       else manageSmart(g);
     }
     if (g.time > 3600) break;
@@ -323,7 +339,8 @@ const MODES = [
   { k: 'smart',  label: '规划流派（开局定目标，一路凑）' },
   { k: 'set',    label: '凑套装（优先同套装件）' },
   { k: 'power',  label: '只看战力（每槽选分最高）' },
-  { k: 'random', label: '乱选（不规划，按分换装）' },
+  { k: 'randomequip', label: '随机搭配（随机换装）' },
+  { k: 'random', label: '乱搭配（有啥穿啥，从不比较）' },
   { k: 'dumb',   label: '无脑（不换装不升级）' }
 ];
 

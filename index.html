@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090039"></script>
+<script src="engine.js?v=202612090046"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -212,6 +212,120 @@ function hash2(x,y){ let h = Math.imul(x|0,374761393) + Math.imul(y|0,668265263)
 
 /* 角度插值（走最短弧） */
 function angLerp(a,b,t){ let d=((b-a+Math.PI)%6.283185+6.283185)%6.283185-Math.PI; return a+d*t; }
+
+/* ---------------- 武器攻击表现 ----------------
+   新增武器：在 WEAPON_FX 加一条即可。
+   shape 决定单体刀光形状：thrust(突刺) / heavy(重劈) / twin(双刃) / pierce(贯穿)
+   lunge 前冲距离、sx/sy 拉伸量、twist 拧腰幅度、arc 刀光张角、tip 刺尖长度
+*/
+const WEAPON_FX = {
+  '短剑': { shape:'thrust', trail:'#cfe8ff', hot:'#ffe08a', lunge:7,  sx:0.24, sy:0.15, twist:0.18, arc:0.62, tip:9,  spin:7.2 },
+  '战斧': { shape:'heavy',  trail:'#ffb07a', hot:'#ffd75c', lunge:9,  sx:0.30, sy:0.22, twist:0.55, arc:1.15, tip:0,  spin:5.2 },
+  '匕首': { shape:'twin',   trail:'#b8ffcf', hot:'#e8ffb0', lunge:5,  sx:0.16, sy:0.10, twist:0.26, arc:0.42, tip:7,  spin:8.8 },
+  '长枪': { shape:'pierce', trail:'#a8d8ff', hot:'#ffe08a', lunge:12, sx:0.36, sy:0.09, twist:0.05, arc:0.30, tip:16, spin:6.4 }
+};
+const WEAPON_DEFAULT = '短剑';
+
+function weaponFx(){
+  const w = g && g.gear && g.gear.weapon;
+  return (w && WEAPON_FX[w.base]) || WEAPON_FX[WEAPON_DEFAULT];
+}
+
+/* 攻击时角色的位移/拉伸：形态(横扫/回旋)优先于武器基础动作 */
+function playerMotion(ap){
+  const out = { rot: 0, lunge: 0, sx: 1, sy: 1 };
+  if (!(ap > 0)) return out;
+  const w = weaponFx();
+  if (g.up.whirl) {
+    out.rot = (1 - ap) * w.spin * 0.72;
+    out.sx = 1 + ap * w.sx * 0.35;
+    out.sy = 1 - ap * w.sy * 0.35;
+  } else if (g.up.sweep) {
+    out.rot = Math.sin(ap * Math.PI) * w.twist * 1.6;
+    out.lunge = Math.sin(ap * Math.PI) * w.lunge * 0.55;
+    out.sx = 1 + ap * w.sx * 0.6;
+    out.sy = 1 - ap * w.sy * 0.5;
+  } else {
+    out.lunge = Math.sin(ap * Math.PI) * w.lunge;
+    out.sx = 1 + ap * w.sx;
+    out.sy = 1 - ap * w.sy;
+  }
+  return out;
+}
+
+/* 单体刀光：按武器 shape 分派 */
+function drawWeaponSlashShape(w, R, f, col){
+  const a0 = ctx.globalAlpha;
+  if (w.shape === 'thrust') {
+    ctx.lineWidth = f.big ? 5 : 3.4;
+    ctx.beginPath(); ctx.arc(0,0,R,-w.arc,w.arc); ctx.stroke();
+    ctx.globalAlpha = a0 * 0.8;
+    ctx.beginPath(); ctx.moveTo(R*0.25,0); ctx.lineTo(R+9,0); ctx.stroke();
+    ctx.globalAlpha = a0;
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(R+w.tip,0); ctx.lineTo(R+4,-4.5); ctx.lineTo(R+4,4.5); ctx.closePath(); ctx.fill();
+  } else if (w.shape === 'heavy') {
+    // 战斧：厚弧 + 双层残影 + 斧刃楔形
+    ctx.lineWidth = f.big ? 9 : 6;
+    ctx.beginPath(); ctx.arc(0,0,R,-w.arc,w.arc); ctx.stroke();
+    ctx.globalAlpha = a0 * 0.42; ctx.lineWidth = f.big ? 16 : 11;
+    ctx.beginPath(); ctx.arc(0,0,R*0.9,-w.arc*0.8,w.arc*0.8); ctx.stroke();
+    ctx.globalAlpha = a0;
+    ctx.fillStyle = col;
+    const bh = 0.26, r0 = R*0.9, r1 = R + 18;
+    ctx.beginPath();
+    ctx.arc(0,0,r1,-bh,bh);
+    ctx.arc(0,0,r0,bh,-bh,true);
+    ctx.closePath(); ctx.fill();
+  } else if (w.shape === 'twin') {
+    // 匕首：上下两道交错短弧
+    ctx.lineWidth = f.big ? 4 : 2.8;
+    ctx.beginPath(); ctx.arc(0,0,R,-w.arc,-0.05); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0,0,R*0.86,0.05,w.arc); ctx.stroke();
+    ctx.globalAlpha = a0 * 0.8;
+    ctx.beginPath(); ctx.moveTo(R*0.5,-6); ctx.lineTo(R+w.tip,-2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(R*0.5, 6); ctx.lineTo(R+w.tip, 2); ctx.stroke();
+  } else {
+    // 长枪：细长贯穿线 + 枪尖
+    ctx.lineWidth = f.big ? 4 : 2.6;
+    ctx.beginPath(); ctx.moveTo(-R*0.15,0); ctx.lineTo(R+w.tip,0); ctx.stroke();
+    ctx.globalAlpha = a0 * 0.45; ctx.lineWidth = f.big ? 8 : 5;
+    ctx.beginPath(); ctx.moveTo(R*0.2,0); ctx.lineTo(R*0.8,0); ctx.stroke();
+    ctx.globalAlpha = a0;
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(R+w.tip+6,0); ctx.lineTo(R+w.tip-2,-5); ctx.lineTo(R+w.tip-2,5); ctx.closePath(); ctx.fill();
+  }
+}
+
+/* 刀光总入口：形态决定范围表现，武器决定形状与配色 */
+function drawWeaponSlash(f, a){
+  const p = g.player, w = weaponFx();
+  const R = Math.min(p.range*0.9, (f.dist||p.range*0.8)+6);
+  const col = f.big ? w.hot : w.trail;
+  ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang);
+  ctx.globalAlpha = a; ctx.lineCap = 'round';
+  if (g.up.whirl) {
+    ctx.rotate((1 - a) * w.spin);
+    ctx.strokeStyle = col; ctx.lineWidth = f.big ? 5 : 3.6;
+    ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.55,0.55); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0,0,R*0.72,Math.PI-0.4,Math.PI+0.4); ctx.stroke();
+    ctx.globalAlpha = a*0.35; ctx.lineWidth = f.big ? 10 : 7;
+    ctx.strokeStyle = f.big ? '#ffb020' : w.trail;
+    ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.95,0.95); ctx.stroke();
+  } else if (g.up.sweep) {
+    const spread = w.arc + 0.55 + (1-a)*0.3;
+    ctx.strokeStyle = col; ctx.lineWidth = f.big ? 6 : 4;
+    ctx.beginPath(); ctx.arc(0,0,R,-spread,spread); ctx.stroke();
+    ctx.globalAlpha = a*0.4; ctx.lineWidth = f.big ? 12 : 8;
+    ctx.strokeStyle = f.big ? '#ffb020' : w.trail;
+    ctx.beginPath(); ctx.arc(0,0,R*0.96,-spread*0.8,spread*0.8); ctx.stroke();
+  } else {
+    ctx.rotate((hash2(f.x|0, f.y|0) - 0.5) * w.twist * 2);
+    ctx.strokeStyle = col;
+    drawWeaponSlashShape(w, R, f, col);
+  }
+  ctx.restore(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+}
 
 /* 按颜色识别怪物种类，渲染层零引擎改动 */
 function enemyKind(e){
@@ -475,30 +589,13 @@ function draw(){
     ctx.globalAlpha = 1;
   }
 
-  // 身体：随朝向旋转，眼睛朝移动方向；不同攻击形态用不同动作
-  const ap = Math.min(1, p.atkAnim / 0.13);   // 1 → 0
-  const swinging = p.atkAnim > 0;
-  let extraRot = 0, lunge = 0, sx = 1, sy = 1;
-  if (swinging) {
-    if (g.up.whirl) {
-      // 回旋斩：身体快速转一圈，微微鼓胀
-      extraRot = (1 - ap) * 5.2;
-      sx = 1 + ap * 0.08; sy = 1 - ap * 0.08;
-    } else if (g.up.sweep) {
-      // 横扫：拧腰 + 小前冲，横向拉宽
-      extraRot = Math.sin(ap * Math.PI) * 0.34;
-      lunge = Math.sin(ap * Math.PI) * 4;
-      sx = 1 + ap * 0.14; sy = 1 - ap * 0.07;
-    } else {
-      // 单体：向前突刺，沿朝向拉伸
-      lunge = Math.sin(ap * Math.PI) * 7;
-      sx = 1 + ap * 0.24; sy = 1 - ap * 0.15;
-    }
-  }
+  // 身体：随朝向旋转，动作由当前武器 + 攻击形态决定
+  const ap = Math.min(1, p.atkAnim / 0.13);
+  const mo = playerMotion(ap);
   ctx.save();
-  ctx.rotate(p.face + extraRot);
-  ctx.translate(lunge, 0);
-  ctx.scale(sx, sy);
+  ctx.rotate(p.face + mo.rot);
+  ctx.translate(mo.lunge, 0);
+  ctx.scale(mo.sx, mo.sy);
   ctx.shadowColor = '#4a9eff'; ctx.shadowBlur = 18;
   ctx.fillStyle = p.flash > 0 ? '#ff8080' : '#5ab0ff';
   ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
@@ -546,42 +643,7 @@ function draw(){
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
       ctx.globalAlpha = 1;
     } else if(f.t === 'slash'){
-      const R = Math.min(p.range*0.9, (f.dist||p.range*0.8)+6);
-      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang);
-      ctx.globalAlpha = a;
-      ctx.lineCap = 'round';
-      if (g.up.whirl) {
-        // 回旋斩：两道对称刀光随攻击旋转一圈
-        ctx.rotate((1 - a) * 7.2);
-        ctx.strokeStyle = f.big ? '#ffe08a' : '#dff0ff';
-        ctx.lineWidth = f.big ? 5 : 3.6;
-        ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.55,0.55); ctx.stroke();
-        ctx.beginPath(); ctx.arc(0,0,R*0.72,Math.PI-0.4,Math.PI+0.4); ctx.stroke();
-        ctx.globalAlpha = a*0.35; ctx.lineWidth = f.big ? 10 : 7;
-        ctx.strokeStyle = f.big ? '#ffb020' : '#5ab0ff';
-        ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.95,0.95); ctx.stroke();
-      } else if (g.up.sweep) {
-        // 横扫：宽扇形双层刀光
-        const spread = 1.15 + (1-a)*0.3;
-        ctx.strokeStyle = f.big ? '#ffe08a' : '#cfe8ff';
-        ctx.lineWidth = f.big ? 6 : 4;
-        ctx.beginPath(); ctx.arc(0,0,R,-spread,spread); ctx.stroke();
-        ctx.globalAlpha = a*0.4; ctx.strokeStyle = f.big ? '#ffb020' : '#5ab0ff';
-        ctx.lineWidth = f.big ? 12 : 8;
-        ctx.beginPath(); ctx.arc(0,0,R*0.96,-spread*0.8,spread*0.8); ctx.stroke();
-      } else {
-        // 单体：短促刺击 + 前冲线 + 刺尖；每刀随机上挑/下劈
-        ctx.rotate((hash2(f.x|0, f.y|0) - 0.5) * 0.36);
-        ctx.strokeStyle = f.big ? '#ffe08a' : '#cfe8ff';
-        ctx.lineWidth = f.big ? 5 : 3.4;
-        ctx.beginPath(); ctx.arc(0,0,R,-0.62,0.62); ctx.stroke();
-        ctx.globalAlpha = a*0.8;
-        ctx.beginPath(); ctx.moveTo(R*0.25,0); ctx.lineTo(R+9,0); ctx.stroke();
-        ctx.globalAlpha = a;
-        ctx.fillStyle = f.big ? 'rgba(255,224,138,.9)' : 'rgba(207,232,255,.85)';
-        ctx.beginPath(); ctx.moveTo(R+16,0); ctx.lineTo(R+4,-4.5); ctx.lineTo(R+4,4.5); ctx.closePath(); ctx.fill();
-      }
-      ctx.restore(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+      drawWeaponSlash(f, a);
     }
   }
 

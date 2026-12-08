@@ -469,7 +469,7 @@ function draw(){
     ctx.globalAlpha = 1;
   }
 
-  // 身体：随朝向旋转，护目尖角和眼睛朝移动方向
+  // 身体：随朝向旋转，眼睛朝移动方向
   const sc = 1 + p.atkAnim*0.9;
   ctx.save();
   ctx.rotate(p.face);
@@ -478,23 +478,15 @@ function draw(){
   ctx.fillStyle = p.flash > 0 ? '#ff8080' : '#5ab0ff';
   ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
   ctx.shadowBlur = 0;
-  // 前方朝向尖角（护目/头盔）
-  ctx.fillStyle = 'rgba(220,240,255,.9)';
-  ctx.beginPath();
-  ctx.moveTo(p.r*1.02,0); ctx.lineTo(p.r*0.42,-p.r*0.34); ctx.lineTo(p.r*0.42,p.r*0.34);
-  ctx.closePath(); ctx.fill();
-  // 高光
-  ctx.fillStyle = 'rgba(255,255,255,.22)';
-  ctx.beginPath(); ctx.arc(-p.r*0.3, -p.r*0.34, p.r*0.4, 0, 6.283); ctx.fill();
   // 眼睛（瞳孔朝前）
   ctx.fillStyle = '#0a1420';
   ctx.beginPath();
-  ctx.arc(p.r*0.22, -p.r*0.34, p.r*0.17, 0, 6.283);
-  ctx.arc(p.r*0.22,  p.r*0.34, p.r*0.17, 0, 6.283); ctx.fill();
+  ctx.arc(p.r*0.30, -p.r*0.34, p.r*0.17, 0, 6.283);
+  ctx.arc(p.r*0.30,  p.r*0.34, p.r*0.17, 0, 6.283); ctx.fill();
   ctx.fillStyle = 'rgba(150,215,255,.95)';
   ctx.beginPath();
-  ctx.arc(p.r*0.31, -p.r*0.34, p.r*0.07, 0, 6.283);
-  ctx.arc(p.r*0.31,  p.r*0.34, p.r*0.07, 0, 6.283); ctx.fill();
+  ctx.arc(p.r*0.39, -p.r*0.34, p.r*0.07, 0, 6.283);
+  ctx.arc(p.r*0.39,  p.r*0.34, p.r*0.07, 0, 6.283); ctx.fill();
   ctx.restore();
   ctx.restore();
 

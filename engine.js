@@ -34,6 +34,16 @@
     { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60, mechChance: 1.00 }
   ];
 
+  /* 诅咒：稀有以上装备有概率带代价，换更高属性 */
+  const CURSES = [
+    { id: 'frail',   name: '脆弱',   desc: '最大生命 -30%',  mul: { hp: -30 } },
+    { id: 'heavy',   name: '沉重',   desc: '移速 -25%',      mul: { speed: -25 } },
+    { id: 'fragile', name: '易碎',   desc: '受到伤害 +28%',  mul: { dr: -28 } },
+    { id: 'slow',    name: '迟滞',   desc: '攻速 -22%',      mul: { aspeed: -22 } },
+    { id: 'blind',   name: '盲目',   desc: '攻击范围 -25%',  mul: { range: -25 } },
+    { id: 'greedy',  name: '贪婪',   desc: '金币 +70%，最大生命 -18%', mul: { hp: -18 }, bonus: { gold: 70 } }
+  ];
+
   /* 触发条件 */
   const TRIGGERS = {
     onHit:  { name: '击中时', w: 30 },
@@ -235,17 +245,34 @@
   ];
 
 
-  /* ---- 武器基础技能（被动，随攻击触发） ----
-     短剑：突进（位移） / 战斧：震地（范围） / 匕首：致命（高伤害） / 长枪：贯穿（直线多目标）
-     新增武器只需加一条配置；特殊逻辑在 applyWeaponSkill 里按 id 分派。 */
+  /* ---- 武器基础技能：每把武器 3 个，各自独立冷却 ----
+     攻击时从"冷却已就绪"的技能里按权重 w 随机挑一个释放（不是每次都放）。
+     短剑=位移/灵动，战斧=范围/重击，匕首=爆发/毒，长枪=直线/冲锋。
+     新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
-    '短剑': { id: 'dash',   name: '突进', cd: 0.9, dist: 22 },
-    '战斧': { id: 'quake',  name: '震地', radius: 48, mult: 0.42, knock: 9 },
-    '匕首': { id: 'lethal', name: '致命', crit: 12, critdmg: 40 },
-    '长枪': { id: 'pierce', name: '贯穿', len: 175, width: 36, mult: 0.65 }
+    '短剑': [
+      { id: 'dash',   name: '突进',   cd: 2.2, w: 3, dist: 26 },
+      { id: 'flurry', name: '连斩',   cd: 3.8, w: 2, mult: 0.9 },
+      { id: 'blink',  name: '后跃',   cd: 7.5, w: 1, dist: 46 }
+    ],
+    '战斧': [
+      { id: 'quake',     name: '震地',   cd: 2.6, w: 3, radius: 48, mult: 0.42, knock: 9 },
+      { id: 'whirlwind', name: '旋风斩', cd: 5.2, w: 2, mult: 0.75, knock: 12 },
+      { id: 'cleave',    name: '重劈',   cd: 4.4, w: 2, mult: 1.6 }
+    ],
+    '匕首': [
+      { id: 'backstab', name: '背刺', cd: 3.0, w: 3, mult: 0.9 },
+      { id: 'poison',   name: '毒刃', cd: 5.5, w: 2, mult: 0.35, dur: 4 },
+      { id: 'storm',    name: '千刃', cd: 7.5, w: 1, mult: 0.35, hits: 3, radius: 70 }
+    ],
+    '长枪': [
+      { id: 'pierce', name: '贯穿',   cd: 2.4, w: 3, len: 175, width: 36, mult: 0.65 },
+      { id: 'charge', name: '突刺',   cd: 5.0, w: 2, dist: 60, width: 44, mult: 1.3 },
+      { id: 'sweep2', name: '回马枪', cd: 6.5, w: 1, len: 150, width: 40, mult: 0.8 }
+    ]
   };
   const WEAPON_DEFAULT = '短剑';
-  function weaponSkill(g) {
+  function weaponSkills(g) {
     const w = g.gear && g.gear.weapon;
     return WEAPON_SKILL[(w && w.base) || WEAPON_DEFAULT] || WEAPON_SKILL[WEAPON_DEFAULT];
   }
@@ -495,6 +522,9 @@
         if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
       }
     }
+    // 诅咒装备：属性更高但有代价（稀有以上 28%，套装/传说不带）
+    let curse = null;
+    if (ri >= 2 && !setId && !unique && rng() < 0.28) curse = CURSES[Math.floor(rng() * CURSES.length)].id;
     if (slotOverride && !forceSlot) {
       const cands = BASES.filter(b => b.slot === slotOverride);
       if (cands.length) base = cands[Math.floor(rng() * cands.length)];
@@ -503,9 +533,9 @@
     return {
       slot: base.slot, base: base.name, icon: base.icon, rarity: ri, name: fullName, rname: R.name, color: R.color,
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
-      setId, setName,
+      setId, setName, curse,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
-      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1)) },
+      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.28 : 1)) },
       affixes
     };
   }
@@ -515,6 +545,12 @@
     if (!it) return o;
     o[it.main.stat] = (o[it.main.stat] || 0) + it.main.v;
     for (const a of it.affixes) o[a.id] = (o[a.id] || 0) + a.v;
+    if (it.curse) {
+      const c = CURSES.find(x => x.id === it.curse);
+      if (c) {
+        for (const k in (c.bonus || {})) o[k] = (o[k] || 0) + c.bonus[k];
+      }
+    }
     return o;
   }
   function itemScore(it) {
@@ -602,6 +638,20 @@
     }
     atk += u.atk; hp += u.hp; crit += u.crit; critdmg += u.critdmg; aspeed += u.aspeed; speed += u.speed;
     range += (u.range || 0);
+    // 诅咒减益（按百分比乘算）
+    const cur = { hp: 0, speed: 0, dr: 0, aspeed: 0, range: 0 };
+    for (const s of SLOTS) {
+      const it = g.gear[s];
+      if (!it || !it.curse) continue;
+      const c = CURSES.find(x => x.id === it.curse);
+      if (!c || !c.mul) continue;
+      for (const k in c.mul) cur[k] = (cur[k] || 0) + c.mul[k];
+    }
+    if (cur.hp) hp *= (1 + cur.hp / 100);
+    if (cur.speed) speed *= (1 + cur.speed / 100);
+    if (cur.aspeed) aspeed *= (1 + cur.aspeed / 100);
+    if (cur.range) range *= (1 + cur.range / 100);
+    if (cur.dr) dr += cur.dr;
     g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
     g.up.goldMult = (u.goldMult || 1) * (1 + goldPct / 100);
     g.up.xpMult = (1 + xpPct / 100);
@@ -632,8 +682,18 @@
     if (g.syn && g.syn.size) atk *= (1 + g.syn.size * 0.08);
     p.atk = Math.round(atk);
     p.maxHp = Math.round(hp);
+    // 暴击率溢出转暴伤（鼓励配比，而不是无脑堆一个）
+    let critOver = 0;
+    if (crit > 60) { critOver = crit - 60; crit = 60; }
     p.crit = clamp(crit, 0, 60);
-    p.critdmg = clamp(critdmg, 100, 250);
+    p.critdmg = clamp(critdmg + critOver * 1.0, 100, 420);
+    // 攻速到达上限后，多余攻速转攻击力
+    const maxAsp = (TUNE.atkInterval / 0.26 - 1) * 100;
+    if (aspeed > maxAsp) {
+      const over = aspeed - maxAsp;
+      atk *= 1 + (over / 100) * 0.25;
+      aspeed = maxAsp;
+    }
     p.speed = speed;
     p.range = range;
     p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
@@ -694,13 +754,15 @@
       pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
     }
     e.hp -= dmg; e.flash = 0.14;
-    // 击退
+    // 击退（毒等持续伤害不推怪）
     const p = g.player;
     const dx = e.x - p.x, dy = e.y - p.y;
-    const dl = Math.sqrt(dx * dx + dy * dy) || 1;
-    const kb = Math.min(14, 3 + dmg * 0.08) * (crit ? 1.6 : 1);
-    e.kx = (e.kx || 0) + dx / dl * kb;
-    e.ky = (e.ky || 0) + dy / dl * kb;
+    if (!opts || !opts.noKnock) {
+      const dl = Math.sqrt(dx * dx + dy * dy) || 1;
+      const kb = Math.min(14, 3 + dmg * 0.08) * (crit ? 1.6 : 1);
+      e.kx = (e.kx || 0) + dx / dl * kb;
+      e.ky = (e.ky || 0) + dy / dl * kb;
+    }
     // 屏幕震动
     if (crit) g.shake = Math.min(2.6, (g.shake || 0) + 1.1);
     else if (dmg > p.atk * 2) g.shake = Math.min(2.6, (g.shake || 0) + 0.35);
@@ -720,18 +782,38 @@
     return dmg;
   }
 
-  /* 武器基础技能结算：只做额外效果，主目标伤害已由上面的 sweep 结算 */
-  function applyWeaponSkill(g, p, near, dmg, isCrit, sk) {
-    if (!sk) return;
+  /* 武器基础技能结算：挑一个冷却就绪的技能释放，各技能效果互不相同 */
+  function applyWeaponSkill(g, p, near, dmg, isCrit, sks) {
+    if (!sks || !sks.length) return;
+    if (!near || near.hp <= 0) near = nearestEnemy(g);
+    if (!near) return;
+    const cd = p.skCd || (p.skCd = {});
+    let pool = [], total = 0;
+    for (const s of sks) { if (g.time >= (cd[s.id] || 0)) { pool.push(s); total += (s.w || 1); } }
+    if (!pool.length) return;
+    let r = g.rng() * total, sk = pool[pool.length - 1];
+    for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
+    cd[sk.id] = g.time + sk.cd;
+
     if (sk.id === 'dash') {
-      // 短剑·突进：向当前朝向冲刺一段，有独立冷却
-      if (g.time < (p._dashAt || 0)) return;
-      p._dashAt = g.time + sk.cd;
+      // 短剑·突进：朝目标方向冲一段
       p.x += Math.cos(p.face) * sk.dist;
       p.y += Math.sin(p.face) * sk.dist;
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.2, max: 0.2, r: 20 });
+    } else if (sk.id === 'flurry') {
+      // 短剑·连斩：对主目标追加一击，左右各补一道刀光
+      if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
+      const dd = dist(near, p);
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.45, dist: dd, life: 0.14, max: 0.14 });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 0.45, dist: dd, life: 0.14, max: 0.14 });
+    } else if (sk.id === 'blink') {
+      // 短剑·后跃：向远离目标方向闪身，脱离包围
+      const a = Math.atan2(near.y - p.y, near.x - p.x);
+      p.x -= Math.cos(a) * sk.dist;
+      p.y -= Math.sin(a) * sk.dist;
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9adcff', life: 0.26, max: 0.26, r: 26 });
     } else if (sk.id === 'quake') {
-      // 战斧·震地：主目标周围一圈敌人受溅射并被击退
+      // 战斧·震地：主目标周围一圈溅射并击退
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === near) continue;
         if (dist(e, near) > sk.radius + e.r) continue;
@@ -741,21 +823,85 @@
         e.ky += (e.y - near.y) / dd * sk.knock;
       }
       pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#ffb07a', life: 0.3, max: 0.3, r: sk.radius });
+    } else if (sk.id === 'whirlwind') {
+      // 战斧·旋风斩：以自身为圆心 360° 全打
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === near) continue;
+        if (dist(e, p) > p.range + e.r) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+        const dd = Math.max(1, dist(e, p));
+        e.kx += (e.x - p.x) / dd * sk.knock;
+        e.ky += (e.y - p.y) / dd * sk.knock;
+      }
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffb07a', life: 0.32, max: 0.32, r: p.range });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 1.6, dist: p.range * 0.9, life: 0.2, max: 0.2, big: true });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 1.6, dist: p.range * 0.9, life: 0.2, max: 0.2, big: true });
+    } else if (sk.id === 'cleave') {
+      // 战斧·重劈：主目标吃一发超重击
+      if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: true });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p) + 8, life: 0.22, max: 0.22, big: true });
+      pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#ffd75c', life: 0.22, max: 0.22, r: near.r * 2 });
+    } else if (sk.id === 'backstab') {
+      // 匕首·背刺：必定暴击的追加一击
+      if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: true });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: true });
+    } else if (sk.id === 'poison') {
+      // 匕首·毒刃：中毒持续掉血
+      near.poisonT = sk.dur;
+      near.poisonDmg = Math.max(1, dmg * sk.mult * 0.5);
+      near.poisonTick = 0;
+      pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#7dff9b', life: 0.3, max: 0.3, r: near.r * 2.4 });
+      pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
+    } else if (sk.id === 'storm') {
+      // 匕首·千刃：周围一圈多段伤害
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        if (dist(e, p) > sk.radius + e.r) continue;
+        for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
+      }
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#b8ffcf', life: 0.34, max: 0.34, r: sk.radius });
+      for (let i = 0; i < 4; i++) pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.57, dist: sk.radius * 0.8, life: 0.18, max: 0.18 });
     } else if (sk.id === 'pierce') {
-      // 长枪·贯穿：沿朝向一条直线上的其他敌人受伤害
+      // 长枪·贯穿：沿朝向一条直线
       const fx = Math.cos(p.face), fy = Math.sin(p.face);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === near) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
         if (proj < 0 || proj > sk.len) continue;
-        const perp = Math.abs(rx * fy - ry * fx);
-        if (perp > sk.width / 2 + e.r * 0.5) continue;
+        if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
       pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.18, max: 0.18 });
+    } else if (sk.id === 'charge') {
+      // 长枪·突刺：向前冲锋，沿途敌人受伤
+      const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === near) continue;
+        const rx = e.x - p.x, ry = e.y - p.y;
+        const proj = rx * fx + ry * fy;
+        if (proj < 0 || proj > sk.dist) continue;
+        if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.dist, y2: p.y + fy * sk.dist, color: '#8fd0ff', life: 0.22, max: 0.22 });
+      p.x += fx * sk.dist; p.y += fy * sk.dist;
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#8fd0ff', life: 0.22, max: 0.22, r: 22 });
+    } else if (sk.id === 'sweep2') {
+      // 长枪·回马枪：前后各一道直线
+      for (const dir of [1, -1]) {
+        const fx = Math.cos(p.face) * dir, fy = Math.sin(p.face) * dir;
+        for (const e of g.enemies.slice()) {
+          if (!e || e.hp <= 0 || e === near) continue;
+          const rx = e.x - p.x, ry = e.y - p.y;
+          const proj = rx * fx + ry * fy;
+          if (proj < 0 || proj > sk.len) continue;
+          if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
+          dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+        }
+        pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.2, max: 0.2 });
+      }
     }
-    // 匕首·致命：暴击率/暴伤加成已在攻击结算时生效
   }
 
   function killEnemy(g, e) {
@@ -1003,9 +1149,8 @@
     }
     if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
       p.atkCd = p.atkInterval;
-      const sk = weaponSkill(g);
-      const isCrit = g.rng() * 100 < p.crit + (sk.crit || 0);
-      let dmg = p.atk * (isCrit ? (p.critdmg + (sk.critdmg || 0)) / 100 : 1);
+      const isCrit = g.rng() * 100 < p.crit;
+      let dmg = p.atk * (isCrit ? p.critdmg / 100 : 1);
       p.atkAnim = 0.13;
       // 攻击形态：默认单体 + 溅射；「横扫」前方扇形全额；「回旋斩」360° 全额
       const FRONT = 1.92;
@@ -1027,8 +1172,8 @@
       }
       pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
       for (const h of sweep) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
-      // 武器基础技能（位移 / 范围 / 直线）
-      applyWeaponSkill(g, p, near, dmg, isCrit, sk);
+      // 武器基础技能：从已就绪的技能里随机放一个
+      applyWeaponSkill(g, p, near, dmg, isCrit, weaponSkills(g));
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
       if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
@@ -1040,6 +1185,17 @@
       if (!e || e.hp <= 0) continue;
       e.flash = Math.max(0, e.flash - dt);
       if (e.spawn > 0) e.spawn = Math.max(0, e.spawn - dt);
+      // 中毒：每 0.5 秒结算一次
+      if (e.poisonT > 0) {
+        e.poisonT -= dt;
+        e.poisonTick = (e.poisonTick || 0) - dt;
+        if (e.poisonTick <= 0) {
+          e.poisonTick = 0.5;
+          dealDamage(g, e, e.poisonDmg || 1, { silent: true, noKnock: true, noChain: true });
+          pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 4, txt: '毒', color: '#7dff9b', life: 0.5, max: 0.5 });
+        }
+        if (e.hp <= 0) continue;
+      }
       if (e.kx || e.ky) {
         e.x += e.kx; e.y += e.ky;
         e.kx *= 0.78; e.ky *= 0.78;
@@ -1333,7 +1489,7 @@
     g.pool[slot].splice(idx, 1);
     if (old) g.pool[slot].push(old);
     recalc(g);
-    if (slot === 'weapon') { const sk = weaponSkill(g); addLog(g, `武器技能：${sk.name}`); }
+    if (slot === 'weapon') { addLog(g, `武器技能：${weaponSkills(g).map(k => k.name).join(' / ')}`); }
     return true;
   }
   function sellPrice(it, depth) {

@@ -989,9 +989,9 @@ function renderChar(){
     else {
       const M = MECH(it.mech);
       let extra = '';
-      if (sl === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base]) {
-        const sk = DATA.WEAPON_SKILL[it.base];
-        extra = ` <span style="color:#8ab4ff;font-size:10px">[${sk.name}]</span>`;
+      const sks = sl === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base];
+      if (sks && sks.length) {
+        extra = ` <span style="color:#8ab4ff;font-size:10px">[${sks.map(k => k.name).join('·')}]</span>`;
       }
       h += `<div class="kv"><span style="color:${it.color}">${it.icon || ''} ${it.name}${extra}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
     }

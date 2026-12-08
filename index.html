@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090009"></script>
+<script src="engine.js?v=202612090025"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -289,6 +289,9 @@ function draw(){
     const er = e.r * (0.4 + 0.6 * sp);
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(e.x, e.y+er*0.8, er*0.95, er*0.4, 0, 0, 6.283); ctx.fill();
+    // 未激活（待机）的怪画得更暗，表示还没发现玩家
+    const idle = !e.aggro && !e.boss;
+    ctx.globalAlpha = idle ? 0.55 : 1;
     // 受击发光
     if (e.flash > 0) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; }
     ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.color;
@@ -299,6 +302,7 @@ function draw(){
     // 眼睛
     ctx.fillStyle = 'rgba(0,0,0,.55)';
     ctx.beginPath(); ctx.arc(e.x-er*0.32, e.y-er*0.1, er*0.16, 0, 6.283); ctx.arc(e.x+er*0.32, e.y-er*0.1, er*0.16, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
     if (e.r >= 10) {
       const w = er*2;
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(e.x-er-1, e.y-er-9, w+2, 5);
@@ -445,6 +449,8 @@ function draw(){
     ctx.fillStyle = 'rgba(255,255,255,.28)';
     ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('左半屏拖动 = 移动', W * 0.28, H - 150);
+    ctx.fillStyle = 'rgba(255,255,255,.16)';
+    ctx.fillText('怪物待机中，走近才会攻击你', W * 0.28, H - 132);
     ctx.restore();
   }
 }

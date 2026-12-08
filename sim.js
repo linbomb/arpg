@@ -182,6 +182,29 @@ function runOne(seed, mode) {
   }
   let tick = 0;
   while (!g.over && tick < 400000) {
+    // 模拟玩家：主动走向最近的怪（暗黑式找怪）
+    let best = null, bd = 1e9;
+    for (const e of g.enemies) {
+      if (!e || e.hp <= 0) continue;
+      const dd = Math.hypot(e.x - g.player.x, e.y - g.player.y);
+      if (dd < bd) { bd = dd; best = e; }
+    }
+    if (best) {
+      const rng0 = g.player.range;
+      const dx = best.x - g.player.x, dy = best.y - g.player.y;
+      if (bd > rng0 * 0.82) {
+        // 靠近到攻击距离
+        g.input = { active: true, dx, dy };
+      } else if (bd < rng0 * 0.55) {
+        // 太近就后退风筝
+        g.input = { active: true, dx: -dx, dy: -dy };
+      } else {
+        // 保持在射程内绕圈
+        g.input = { active: true, dx: -dy, dy: dx };
+      }
+    } else {
+      g.input = { active: false, dx: 0, dy: 0 };
+    }
     E.step(g, 0.1); tick++;
     if (smart && tick % 20 === 0) {
       if (mode === 'power') managePower(g);

@@ -235,11 +235,11 @@
   ];
 
   const TUNE = {
-    killsPerStage: 110,
-    stageLimit: 95,
+    killsPerStage: 60,
+    stageLimit: 130,
     maxDepth: 36,
-    enemyHpGrow: 0.268,
-    enemyAtkGrow: 0.094,
+    enemyHpGrow: 0.252,
+    enemyAtkGrow: 0.085,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
@@ -818,8 +818,10 @@
     const hpS = Math.pow(1 + TUNE.enemyHpGrow, d - 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow, d - 1);
     const p = g.player;
+    const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
-      x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
+      x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, sight: 300 + g.rng() * 90,
+      wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.25
@@ -925,10 +927,10 @@
       p.x += (inp.dx / m) * p.speed * dt;
       p.y += (inp.dy / m) * p.speed * dt;
       p.face = Math.atan2(inp.dy, inp.dx);
-    } else if (target) {
+    } else if (goDrop && target) {
+      // 只自动去捡掉落物，不自动追怪（暗黑式：自己走位找怪）
       const d = dist(target, p);
-      const stop = goDrop ? 8 : p.range * 0.85;
-      if (d > stop) {
+      if (d > 8) {
         p.x += (target.x - p.x) / d * p.speed * dt;
         p.y += (target.y - p.y) / d * p.speed * dt;
       }
@@ -987,15 +989,39 @@
         if (Math.abs(e.ky) < 0.4) e.ky = 0;
       }
       const d = dist(p, e);
-      if (d > e.r + p.r - 4) {
-        e.x += (p.x - e.x) / d * e.speed * dt;
-        e.y += (p.y - e.y) / d * e.speed * dt;
+      // 视野激活：玩家走进范围才追；跑远则脱战回归
+      if (e.boss) e.aggro = true;
+      else {
+        if (!e.aggro && d < (e.sight || 300)) e.aggro = true;
+        else if (e.aggro && d > 760) e.aggro = false;
+      }
+      if (e.aggro) {
+        if (d > e.r + p.r - 4) {
+          e.x += (p.x - e.x) / d * e.speed * dt;
+          e.y += (p.y - e.y) / d * e.speed * dt;
+        } else {
+          e.cd -= dt;
+          if (e.cd <= 0) {
+            e.cd = 0.9;
+            hurtPlayer(g, e.atk);
+            if (g.over) return;
+          }
+        }
       } else {
-        e.cd -= dt;
-        if (e.cd <= 0) {
-          e.cd = 0.9;
-          hurtPlayer(g, e.atk);
-          if (g.over) return;
+        // 待机：在出生点附近小范围游荡
+        e.wanderT = (e.wanderT || 0) - dt;
+        if (e.wanderT <= 0) {
+          e.wanderT = 1.2 + g.rng() * 2.2;
+          e.wanderA = g.rng() * Math.PI * 2;
+        }
+        const hx = (e.homeX ?? e.x) - e.x, hy = (e.homeY ?? e.y) - e.y;
+        const dh = Math.hypot(hx, hy);
+        if (dh > 70) {
+          e.x += hx / dh * e.speed * 0.6 * dt;
+          e.y += hy / dh * e.speed * 0.6 * dt;
+        } else {
+          e.x += Math.cos(e.wanderA) * e.speed * 0.22 * dt;
+          e.y += Math.sin(e.wanderA) * e.speed * 0.22 * dt;
         }
       }
     }

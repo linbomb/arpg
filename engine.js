@@ -198,6 +198,22 @@
     { id: 'thorns', name: '反伤',   min: 3, max: 8,  int: true }
   ];
 
+  /* ---- 套装：集齐 2 件 / 4 件触发 ---- */
+  const SETS = [
+    { id: 'blood', name: '血族', color: '#e05a5a',
+      pieces: { weapon: '血族之牙', armor: '血族胸甲', ring: '血族指环', boots: '血族战靴' },
+      b2: '攻击 +20%', b4: '击杀回复 6% 生命，攻速 +35%' },
+    { id: 'shadow', name: '暗影', color: '#8a7ad0',
+      pieces: { weapon: '暗影匕首', armor: '暗影斗篷', ring: '暗影指环', boots: '暗影之靴' },
+      b2: '暴击率 +15%', b4: '暴击伤害 +80%，暴击溅射' },
+    { id: 'stone', name: '磐石', color: '#8a9aa8',
+      pieces: { weapon: '磐石之锤', armor: '磐石重甲', ring: '磐石指环', boots: '磐石战靴' },
+      b2: '最大生命 +30%', b4: '减伤 +25%，受伤反弹 40%' },
+    { id: 'storm', name: '风暴', color: '#5cc8e0',
+      pieces: { weapon: '风暴之矛', armor: '风暴战衣', ring: '风暴指环', boots: '风暴之靴' },
+      b2: '移速 +15%，攻速 +15%', b4: '攻击范围 +40%，命中额外弹射' }
+  ];
+
   /* ---- 传说独特特效（暗金风格）---- */
   const UNIQUES = [
     { id: 'bloodthirst', name: '嗜血', desc: '击杀回复 3% 最大生命' },
@@ -231,6 +247,8 @@
     dropChance: 0.22,
     healPerStage: 0.30,
     fuseCost: 25,
+    rerollCost: 18,
+    gambleCost: 30,
     xpNeedGrow: 1.95,
     /* 战斗基础 */
     baseAtk: 6,
@@ -448,10 +466,17 @@
     const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
     let unique = null;
     if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
-    const fullName = unique ? `${unique.name}·${base.name}` : (pfx + base.name + sfx);
+    // 套装件：稀有以上 12% 概率，且不与传说独特冲突
+    let setId = null, setName = null;
+    if (!unique && ri >= 2 && rng() < 0.22) {
+      const st = SETS[Math.floor(rng() * SETS.length)];
+      if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
+    }
+    const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
     return {
       slot: base.slot, base: base.name, rarity: ri, name: fullName, rname: R.name, color: R.color,
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
+      setId, setName,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
       main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale) },
       affixes
@@ -471,8 +496,7 @@
     return t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
       + (t.range || 0) * 0.5 + (t.lifesteal || 0) * 3 + (t.dr || 0) * 2 + (t.thorns || 0) * 0.8
       + (t.gold || 0) * 0.3 + (t.xp || 0) * 0.3
-      + (it.mech ? MECHANICS[it.mech].tier * 3 : 0)
-      + (it.unique ? 18 : 0);
+      ;
   }
   // 掉落偏向：优先补齐玩家已装备但件数最少的机制（利于 2+2 流派成型）
   function biasMechFor(g) {
@@ -540,6 +564,20 @@
     g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
     g.up.goldMult = (u.goldMult || 1) * (1 + goldPct / 100);
     g.up.xpMult = (1 + xpPct / 100);
+    // 套装：2 件 / 4 件
+    g._setLifesteal = 0; g._setCritSplash = false; g._setThorns = 0; g._setBounce = false;
+    const sc = {};
+    for (const s2 of SLOTS) { const it = g.gear[s2]; if (it && it.setId) sc[it.setId] = (sc[it.setId] || 0) + 1; }
+    g.sets = [];
+    for (const st of SETS) {
+      const n = sc[st.id] || 0;
+      if (n < 2) continue;
+      g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 4 ? st.b4 : null });
+      if (st.id === 'blood') { atk *= 1.20; if (n >= 4) { aspeed += 35; g._setLifesteal = 0.06; } }
+      if (st.id === 'shadow') { crit += 15; if (n >= 4) { critdmg += 80; g._setCritSplash = true; } }
+      if (st.id === 'stone') { hp *= 1.30; if (n >= 4) { dr += 25; g._setThorns = 0.4; } }
+      if (st.id === 'storm') { speed *= 1.15; aspeed += 15; if (n >= 4) { range *= 1.4; g._setBounce = true; } }
+    }
     if (g.swiftT > 0) aspeed += 100;
     if (hasUnique(g, 'greed')) { hp *= 0.85; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
@@ -663,6 +701,10 @@
       if (g.drops.length >= TUNE.maxDrops) g.drops.shift();
       g.drops.push({ x: e.x, y: e.y, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
       g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 6, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
+    }
+    // 套装：血族 4 件击杀回血
+    if (g._setLifesteal) {
+      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * g._setLifesteal);
     }
     // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
     if (hasUnique(g, 'bloodthirst')) {
@@ -986,9 +1028,9 @@
       }
     }
 
-    /* --- 清层 --- */
+    /* --- 清层：自动进入下一层，无选择 --- */
     if (g.kills >= g.killsNeed && !g.stageReady) {
-      g.stageReady = true; g.paused = true;
+      nextStage(g);
     }
   }
 
@@ -1059,6 +1101,36 @@
   /* ============================================================
      关卡推进
      ============================================================ */
+  /* ---- 洗练：花金币重掷一条词缀（可换类型）---- */
+  function rerollAffix(g, slot, idx) {
+    const it = g.gear[slot];
+    if (!it || !it.affixes[idx]) return null;
+    const cost = Math.round(TUNE.rerollCost * (1 + it.rarity * 0.4));
+    if (g.gold < cost) return { err: 'gold', cost };
+    g.gold -= cost;
+    // 随机换一个词缀类型 + 新数值
+    const pool = AFFIXES.filter(a => !it.affixes.some((x, i) => i !== idx && x.id === a.id));
+    const a = pool[Math.floor(g.rng() * pool.length)];
+    const scale = 1 + (g.depth - 1) * 0.24;
+    const raw = a.min + g.rng() * (a.max - a.min);
+    const nv = a.int ? Math.round(raw * scale) : Math.round(raw * scale * 10) / 10;
+    const old = it.affixes[idx];
+    it.affixes[idx] = { id: a.id, name: a.name, v: nv, pct: !!a.pct };
+    recalc(g);
+    return { cost, from: old, to: it.affixes[idx] };
+  }
+
+  /* ---- 赌博商人：花金币买一件随机装备 ---- */
+  function gamble(g, slot) {
+    const cost = Math.round(TUNE.gambleCost * (1 + g.depth * 0.12));
+    if (g.gold < cost) return { err: 'gold', cost };
+    g.gold -= cost;
+    const ri = g.rng() < 0.12 ? 3 : g.rng() < 0.4 ? 2 : 1;
+    const it = makeItem(g.rng, g.depth + 2, slot, ri, biasMechFor(g));
+    g.pool[slot].push(it);
+    return { cost, item: it };
+  }
+
   function nextStage(g) {
     g.depth++;
     if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
@@ -1114,10 +1186,10 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES },
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
-    applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse,
+    applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,
     SLOTS
   };
 });

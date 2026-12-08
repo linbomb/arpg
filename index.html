@@ -71,6 +71,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 .pick.style .tg{color:#ffd75c}
 .pick.mech{border-color:#2a4a7a;background:#101822}
 .pick.mech .tg{color:#8ab4ff}
+.af .rl{margin-left:6px;font-size:9px;color:#8a7ad0;border:1px solid #4a3a7a;border-radius:4px;padding:0 3px;cursor:pointer}
 .pick.form{border-color:#5a3a8a;background:#171020}
 .pick.form .tg{color:#c8a0ff}
 .btn2{margin-top:16px;padding:11px 30px;border-radius:9px;background:#1c2430;border:1px solid #3d5a8a;color:#bcd8ff;font-size:13px}
@@ -196,7 +197,6 @@ function loop(t){
   const dt = Math.min(0.05, (t-last)/1000); last = t;
   if(g && !g.paused && !g.over) E.step(g, dt);
   if(g){
-    if(g.stageReady && !shownClear) showClear();
     if(g.over && !shownOver) showOver();
     updateHud();
     draw();
@@ -511,24 +511,6 @@ function renderGear(){
 }
 
 /* ---------------- 弹窗 ---------------- */
-function showClear(){
-  shownClear = true;
-  const T = DATA.TUNE;
-  ovShow(`<h2>深度 ${g.depth} 已清空</h2>
-    <div class="stat">击杀 <b>${g.kills}</b> · 等级 <b>${g.level}</b> · 金币 <b>${g.gold}</b><br>
-    <span style="font-size:11px;color:#8a8a96">下一层：敌人生命 +${Math.round(T.enemyHpGrow*100)}%（复利），掉落品质提升</span></div>
-    <div class="picks">
-      <div class="pick" data-a="next"><div class="t">进入深度 ${g.depth+1}</div><div class="d">更强敌人 · 更好掉落</div></div>
-      <div class="pick" data-a="stay"><div class="t">留在这层继续刷</div><div class="d">安全发育，再刷 ${Math.round(g.killsNeed*0.5)} 杀后可再次选择</div></div>
-    </div>`, ov => {
-    ov.querySelectorAll('.pick').forEach(b => b.onclick = () => {
-      if(b.dataset.a === 'next') E.nextStage(g); else E.stayStage(g);
-      ov.className = ''; shownClear = false;
-      if(g.over && g.win) showOver();
-    });
-  });
-}
-
 function showOver(){
   shownOver = true;
   if(g.win){
@@ -624,13 +606,14 @@ function renderSlot(){
         df += `<div class="df">${parts.join('')}</div>`;
       }
       return `<div class="${cls}" data-i="${i}">
-        <div class="n" style="color:${MCOL(it.mech)}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.name}</span>${it.unique?`<span class="q" style="color:#ff9a5c;border-color:#ff9a5c66">${it.uname}</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
+        <div class="n" style="color:${MCOL(it.mech)}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.name}</span>${it.unique?`<span class="q" style="color:#ff9a5c;border-color:#ff9a5c66">${it.uname}</span>`:''}${it.setId?`<span class="q" style="color:#5ce08a;border-color:#5ce08a66">套装</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
         ${it.unique?`<div class="s" style="color:#ffb07a">◆ ${(DATA.UNIQUES||[]).find(x=>x.id===it.unique)?.desc||''}</div>`:''}
         <div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发</div>
         <div class="s">${statText(it.main)}</div>${sc}${df}</div>`;
     }).join('');
   }
   el.querySelectorAll('.bcard').forEach(c => c.onclick = () => onSlotClick(+c.dataset.i));
+
   renderAct();
 }
 
@@ -701,6 +684,21 @@ function renderChar(){
     h += `<span class="chip" style="color:${MCOLOR[k]};border:1px solid ${MCOLOR[k]}55">${M.icon}${M.name} ×${mc[k]}</span>`;
   }
   h += `</div></div>`;
+
+  // 套装
+  if (g.sets && g.sets.length) {
+    h += `<div class="grp"><div class="gt">套装</div><div class="chips">`;
+    for (const st of g.sets) {
+      h += `<span class="chip" style="color:${st.color};border:1px solid ${st.color}66">${st.name} ${st.n}/4</span>`;
+    }
+    h += `</div><div style="font-size:10.5px;color:#8a8a96;padding:3px 2px">`;
+    for (const st of g.sets) {
+      h += `<div style="color:${st.color}">▪ ${st.b2}</div>`;
+      if (st.b4) h += `<div style="color:${st.color};opacity:.85">▪ ${st.b4}</div>`;
+      else h += `<div style="color:#5a5a66">▪ 4 件：${DATA.SETS.find(x=>x.id===st.id)?.b4 || ''}（未激活）</div>`;
+    }
+    h += `</div></div>`;
+  }
 
   // 攻击形态
   {

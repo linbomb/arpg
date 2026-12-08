@@ -93,6 +93,79 @@ function manageSmart(g) {
   }
 }
 
+/* ---------- 纯战力：只挑分数最高的 ---------- */
+function managePower(g) {
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (!arr || !arr.length) continue;
+    let best = -1, bestS = -1e9;
+    for (let i = 0; i < arr.length; i++) {
+      const sc = E.itemScore(arr[i]);
+      if (sc > bestS) { bestS = sc; best = i; }
+    }
+    const cur = g.gear[slot];
+    const curS = cur ? E.itemScore(cur) : -1e9;
+    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
+  }
+  cleanup(g);
+}
+
+/* ---------- 凑套装：优先同套装件 ---------- */
+function manageSet(g) {
+  const cnt = {};
+  for (const sl of E.SLOTS) { const it = g.gear[sl]; if (it && it.setId) cnt[it.setId] = (cnt[it.setId] || 0) + 1; }
+  let target = null, mx = 0;
+  for (const k in cnt) if (cnt[k] > mx) { mx = cnt[k]; target = k; }
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (!arr || !arr.length) continue;
+    let best = -1, bestS = -1e9;
+    for (let i = 0; i < arr.length; i++) {
+      const it = arr[i];
+      let sc = E.itemScore(it);
+      if (target && it.setId === target) sc += 40;
+      if (sc > bestS) { bestS = sc; best = i; }
+    }
+    const cur = g.gear[slot];
+    let curS = cur ? E.itemScore(cur) : -1e9;
+    if (target && cur && cur.setId === target) curS += 26;
+    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
+  }
+  cleanup(g);
+}
+
+function manageRandom(g) {
+  // 乱选：有什么穿什么，不比较
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (!arr || !arr.length) continue;
+    if (!g.gear[slot]) E.equip(g, slot, 0);
+  }
+  cleanup(g);
+}
+
+function cleanup(g) {
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (arr.length > 8) {
+      arr.sort((a, b) => E.itemScore(b) - E.itemScore(a));
+      while (arr.length > 8) E.sell(g, slot, arr.length - 1);
+    }
+  }
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (g.gold < T.fuseCost) break;
+    let done = false;
+    for (let i = 0; i < arr.length && !done; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        if (arr[i].rarity < 3 && arr[j].rarity < 3 && Math.max(arr[i].rarity, arr[j].rarity) >= 1) {
+          if (E.fuse(g, slot, i, j)) { done = true; break; }
+        }
+      }
+    }
+  }
+}
+
 function stageSmart(g) {
   const hpRate = g.player.hp / g.player.maxHp;
   if (hpRate < 0.6 && g.depth > 2) E.stayStage(g);
@@ -102,17 +175,21 @@ function stageSmart(g) {
 /* ---------- 单局 ---------- */
 function runOne(seed, mode) {
   const g = E.newGame(seed);
-  const smart = mode === 'smart' || mode === 'random';
+  const smart = mode !== 'dumb';
   if (mode === 'smart') {
     g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;
   }
-  // random 模式：不设目标流派，只按装备分数选，凑到什么算什么
   let tick = 0;
   while (!g.over && tick < 400000) {
     E.step(g, 0.1); tick++;
     if (g.pendingUpgrade) E.applyUpgrade(g, smart ? pickUpgradeSmart(g) : pickUpgradeDumb(g));
     if (g.stageReady) smart ? stageSmart(g) : E.nextStage(g);
-    if (smart && tick % 20 === 0) manageSmart(g);
+    if (smart && tick % 20 === 0) {
+      if (mode === 'power') managePower(g);
+      else if (mode === 'set') manageSet(g);
+      else if (mode === 'random') manageRandom(g);
+      else manageSmart(g);
+    }
     if (g.time > 3600) break;
   }
   return {
@@ -179,19 +256,26 @@ function summarize(rs, n, label) {
 
 /* ---------- 主 ---------- */
 const N = +(process.argv[2] || 60);
-console.log(`模拟 ${N} 局 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
+console.log(`模拟 ${N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
 
-const smartR = [], randomR = [], dumbR = [];
+const MODES = [
+  { k: 'smart',  label: '规划流派（开局定目标，一路凑）' },
+  { k: 'set',    label: '凑套装（优先同套装件）' },
+  { k: 'power',  label: '只看战力（每槽选分最高）' },
+  { k: 'random', label: '乱选（不规划，按分换装）' },
+  { k: 'dumb',   label: '无脑（不换装不升级）' }
+];
+const res = {};
 const t0 = Date.now();
-for (let i = 0; i < N; i++) {
-  smartR.push(runOne(i * 7 + 1, 'smart'));
-  randomR.push(runOne(i * 7 + 2, 'random'));
-  dumbR.push(runOne(i * 7 + 3, 'dumb'));
+for (const m of MODES) {
+  const arr = [];
+  for (let i = 0; i < N; i++) arr.push(runOne(i * 11 + 5, m.k));
+  res[m.k] = summarize(arr, N, m.label);
 }
-const s1 = summarize(smartR, N, '规划流派（开局选定目标，一路凑）');
-const s2 = summarize(randomR, N, '随机流派（凑到哪个算哪个）');
-const s3 = summarize(dumbR, N, '无脑（不换装不升级机制）');
 
-console.log('\n>>> 规划 vs 随机：' + (s1.winRate * 100).toFixed(0) + '% vs ' + (s2.winRate * 100).toFixed(0) + '%，深度 ' + s1.avgDepth + ' vs ' + s2.avgDepth);
-console.log('>>> 规划 vs 无脑：' + (s1.winRate * 100).toFixed(0) + '% vs ' + (s3.winRate * 100).toFixed(0) + '%，深度 ' + s1.avgDepth + ' vs ' + s3.avgDepth);
+console.log('\n===== 对比 =====');
+for (const m of MODES) {
+  const r = res[m.k];
+  console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
+}
 console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);

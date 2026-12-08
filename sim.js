@@ -276,9 +276,6 @@ function summarize(rs, n, label) {
 }
 
 /* ---------- 主 ---------- */
-const N = +(process.argv[2] || 60);
-console.log(`模拟 ${N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
-
 const MODES = [
   { k: 'smart',  label: '规划流派（开局定目标，一路凑）' },
   { k: 'set',    label: '凑套装（优先同套装件）' },
@@ -286,17 +283,26 @@ const MODES = [
   { k: 'random', label: '乱选（不规划，按分换装）' },
   { k: 'dumb',   label: '无脑（不换装不升级）' }
 ];
-const res = {};
-const t0 = Date.now();
-for (const m of MODES) {
-  const arr = [];
-  for (let i = 0; i < N; i++) arr.push(runOne(i * 11 + 5, m.k));
-  res[m.k] = summarize(arr, N, m.label);
+
+function main() {
+  const N = +(process.argv[2] || 60);
+  console.log(`模拟 ${N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
+
+  const res = {};
+  const t0 = Date.now();
+  for (const m of MODES) {
+    const arr = [];
+    for (let i = 0; i < N; i++) arr.push(runOne(i * 11 + 5, m.k));
+    res[m.k] = summarize(arr, N, m.label);
+  }
+
+  console.log('\n===== 对比 =====');
+  for (const m of MODES) {
+    const r = res[m.k];
+    console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
+  }
+  console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
-console.log('\n===== 对比 =====');
-for (const m of MODES) {
-  const r = res[m.k];
-  console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
-}
-console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+if (require.main === module) main();
+module.exports = { runOne, summarize, MODES };

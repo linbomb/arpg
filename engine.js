@@ -695,12 +695,19 @@
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
-    // 掉落：留在原地，要玩家走过去捡
-    if (g.rng() < TUNE.dropChance) {
-      const it = makeItem(g.rng, g.depth, null, null, biasMechFor(g));
+    // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
+    if (e.boss) {
+      g.gold += Math.round((40 + g.depth * 8) * (g.up.goldMult || 1));
+      g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
+    }
+    const dropN = e.boss ? 3 : (g.rng() < TUNE.dropChance ? 1 : 0);
+    for (let di = 0; di < dropN; di++) {
+      const fr = e.boss ? (g.rng() < 0.35 ? 3 : 2) : null;
+      const it = makeItem(g.rng, e.boss ? g.depth + 2 : g.depth, null, fr, biasMechFor(g));
       if (g.drops.length >= TUNE.maxDrops) g.drops.shift();
-      g.drops.push({ x: e.x, y: e.y, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
-      g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 6, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
+      const ox = e.boss ? (g.rng() - 0.5) * 46 : 0, oy = e.boss ? (g.rng() - 0.5) * 46 : 0;
+      g.drops.push({ x: e.x + ox, y: e.y + oy, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
+      g.fx.push({ t: 'text', x: e.x + ox, y: e.y - e.r - 6 + oy, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
     }
     // 套装：血族 4 件击杀回血
     if (g._setLifesteal) {
@@ -714,6 +721,8 @@
 
     // onKill 机制
     triggerMechs(g, 'onKill', e, g.player.atk);
+    // 层主倒下 → 自动进入下一层
+    if (e.boss) { g.bossActive = false; nextStage(g); }
   }
 
   /* 触发所有匹配的机制 */
@@ -764,7 +773,7 @@
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
       enemies: [], drops: [], mines: [], summons: [], fx: [],
       spawnTimer: 0.4, tickTimer: 0,
-      paused: false, stageReady: false, pendingUpgrade: null,
+      paused: false, stageReady: false, pendingUpgrade: null, bossActive: false,
       over: false, win: false,
       bonds: [], mechCounts: {}, log: []
     };
@@ -813,6 +822,30 @@
     }
   }
 
+  /* ---- 层主 Boss ---- */
+  const BOSS_HP_BASE = 42;   // 参照石魔基础血量
+  function spawnBoss(g) {
+    const d = g.depth;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow, d - 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow, d - 1);
+    const p = g.player;
+    const ang = g.rng() * Math.PI * 2, dd = 230;
+    const rawHp = BOSS_HP_BASE * 2.2 * hpS;
+    // 按实际 DPS 封顶（考虑暴击期望和攻速），保证 75 秒内可击杀
+    const critAvg = 1 + (p.crit / 100) * (p.critdmg / 100 - 1);
+    const dps = p.atk * critAvg / Math.max(0.1, p.atkInterval);
+    const cap = dps * 38;
+    const hp = Math.min(rawHp, Math.max(cap, p.atk * 30));
+    g.enemies.push({
+      x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
+      hp, maxHp: hp, atk: 6 * atkS, speed: 36, r: 30,
+      color: '#b03030', xp: 18, cd: 0, flash: 0, dead: false,
+      kx: 0, ky: 0, spawn: 0.5, boss: true, name: '层主'
+    });
+    g.bossActive = true;
+    addLog(g, `⚠ 深度 ${d} 层主出现`);
+  }
+
   /* ============================================================
      主循环 step
      ============================================================ */
@@ -824,7 +857,7 @@
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
     const cap = TUNE.enemyCapBase + g.depth * TUNE.enemyCapPerDepth;
-    if (g.spawnTimer <= 0 && g.enemies.length < cap) {
+    if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
       g.spawnTimer = Math.max(0.30, 0.72 - g.depth * 0.008);
       spawnWave(g);
     }
@@ -1018,8 +1051,14 @@
 
     /* --- 层超时：防止磨不动又不死的僵局 --- */
     g.stageTime += dt;
+    // 硬超时：层内超过 165 秒直接判负，杜绝无限僵局
+    if (g.stageTime > TUNE.stageLimit + 110) {
+      g.over = true; g.win = false; g.paused = true;
+    }
     if (g.stageTime > TUNE.stageLimit) {
       g.enrage += dt;
+      // 层主也随时间掉血，避免打不动的僵局
+      for (const e of g.enemies) if (e && e.boss && e.hp > 0) { e.hp -= e.maxHp * 0.02 * dt; if (e.hp <= 0) killEnemy(g, e); }
       // 每秒流失 2% 最大生命，逼玩家结束
       p.hp -= p.maxHp * 0.02 * dt;
       if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
@@ -1028,9 +1067,10 @@
       }
     }
 
-    /* --- 清层：自动进入下一层，无选择 --- */
-    if (g.kills >= g.killsNeed && !g.stageReady) {
-      nextStage(g);
+    /* --- 清层：每 5 层召唤层主，其余直接进入下一层 --- */
+    if (g.kills >= g.killsNeed && !g.stageReady && !g.bossActive) {
+      if (g.depth % 5 === 0) spawnBoss(g);
+      else nextStage(g);
     }
   }
 

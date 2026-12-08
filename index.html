@@ -301,7 +301,13 @@ function draw(){
     if (e.r >= 10) {
       const w = er*2;
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(e.x-er-1, e.y-er-9, w+2, 5);
-      ctx.fillStyle = '#c0392b'; ctx.fillRect(e.x-er, e.y-er-8, w*Math.max(0, e.hp/e.maxHp), 3);
+      ctx.fillStyle = e.boss ? '#e8503a' : '#c0392b'; ctx.fillRect(e.x-er, e.y-er-8, w*Math.max(0, e.hp/e.maxHp), 3);
+      if (e.boss) {
+        ctx.strokeStyle = 'rgba(255,90,60,.5)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, er+5, 0, 6.283); ctx.stroke();
+        ctx.fillStyle = '#ffd75c'; ctx.font = 'bold 11px -apple-system,sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('层主', e.x, e.y - er - 13);
+      }
     }
   }
 
@@ -451,7 +457,7 @@ function updateHud(){
   document.getElementById('depth').textContent = g.depth;
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;
   document.getElementById('lv').textContent = g.level;
-  document.getElementById('prog').textContent = g.kills + '/' + g.killsNeed;
+  document.getElementById('prog').textContent = g.bossActive ? '层主' : (g.kills + '/' + g.killsNeed);
   document.getElementById('gold').textContent = g.gold;
   const rc = document.getElementById('resCombo');
   const rs = document.getElementById('resShield');

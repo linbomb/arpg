@@ -219,11 +219,11 @@
   ];
 
   const TUNE = {
-    killsPerStage: 140,
+    killsPerStage: 110,
     stageLimit: 95,
     maxDepth: 36,
-    enemyHpGrow: 0.315,
-    enemyAtkGrow: 0.10,
+    enemyHpGrow: 0.292,
+    enemyAtkGrow: 0.094,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
@@ -1114,7 +1114,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES },
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
     applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse,

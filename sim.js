@@ -1,0 +1,197 @@
+/* ============================================================
+   平衡模拟 v3：流派规划 vs 随机 vs 无脑
+   用法：node sim.js [局数]
+   ============================================================ */
+const E = require('./engine.js');
+const T = E.DATA.TUNE;
+
+/* ---------- 升级选择 ---------- */
+function pickUpgradeSmart(g) {
+  const picks = g.pendingUpgrade;
+  const hpR = g.player.hp / g.player.maxHp;
+  // 0. 攻击形态（质变最大）
+  let i = picks.findIndex(u => u.form && u.id === 'u_whirl');
+  if (i >= 0) return i;
+  i = picks.findIndex(u => u.form && u.id === 'u_sweep');
+  if (i >= 0) return i;
+  // 1. 流派精通
+  i = picks.findIndex(u => u.style);
+  if (i >= 0) return i;
+  // 2. 交易型：血量充足才敢换
+  if (hpR > 0.7) {
+    i = picks.findIndex(u => u.trade && u.id === 't_glass');
+    if (i >= 0) return i;
+  }
+  if (hpR > 0.55) {
+    i = picks.findIndex(u => u.trade && (u.id === 't_rage' || u.id === 't_zeal'));
+    if (i >= 0) return i;
+  }
+  if (hpR < 0.4) {
+    i = picks.findIndex(u => u.trade && u.id === 't_fortress');
+    if (i >= 0) return i;
+  }
+  // 3. 机制强化
+  i = picks.findIndex(u => u.mech);
+  if (i >= 0) return i;
+  // 4. 通用输出向
+  const order = ['u_critdmg', 'u_crit', 'u_aspeed', 'u_atk', 'u_hp'];
+  for (const id of order) {
+    const j = picks.findIndex(u => u.id === id);
+    if (j >= 0) return j;
+  }
+  return 0;
+}
+function pickUpgradeDumb() { return 0; }
+
+/* ---------- 换装 ---------- */
+function manageSmart(g) {
+  const plan = g._planStyle ? E.DATA.STYLES.find(x => x.id === g._planStyle) : null;
+  const keep = plan ? plan.need : null;
+  const counts = E.mechCounts(g.gear);
+
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (!arr || !arr.length) continue;
+    const cur = g.gear[slot];
+    let best = -1, bestS = -1e9;
+    for (let i = 0; i < arr.length; i++) {
+      const it = arr[i];
+      let sc = E.itemScore(it);
+      if (keep && keep.includes(it.mech)) {
+        const have = counts[it.mech] || 0;
+        const curSame = cur && cur.mech === it.mech;
+        if (have === 0) sc += 14;          // 缺这件，优先补
+        else if (have === 1 && !curSame) sc += 6;
+      }
+      if (sc > bestS) { bestS = sc; best = i; }
+    }
+    let curS = cur ? E.itemScore(cur) : -1e9;
+    if (keep && cur && keep.includes(cur.mech)) curS += 14;
+    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
+  }
+
+  // 卖垃圾（每槽保留前 8）
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (arr.length > 8) {
+      arr.sort((a, b) => E.itemScore(b) - E.itemScore(a));
+      while (arr.length > 8) E.sell(g, slot, arr.length - 1);
+    }
+  }
+  // 合成稀有
+  for (const slot of E.SLOTS) {
+    const arr = g.pool[slot];
+    if (g.gold < T.fuseCost) break;
+    let done = false;
+    for (let i = 0; i < arr.length && !done; i++) {
+      for (let j = i + 1; j < arr.length; j++) {
+        if (arr[i].rarity < 3 && arr[j].rarity < 3 && Math.max(arr[i].rarity, arr[j].rarity) >= 1) {
+          if (E.fuse(g, slot, i, j)) { done = true; break; }
+        }
+      }
+    }
+  }
+}
+
+function stageSmart(g) {
+  const hpRate = g.player.hp / g.player.maxHp;
+  if (hpRate < 0.6 && g.depth > 2) E.stayStage(g);
+  else E.nextStage(g);
+}
+
+/* ---------- 单局 ---------- */
+function runOne(seed, mode) {
+  const g = E.newGame(seed);
+  const smart = mode === 'smart' || mode === 'random';
+  if (mode === 'smart') {
+    g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;
+  }
+  // random 模式：不设目标流派，只按装备分数选，凑到什么算什么
+  let tick = 0;
+  while (!g.over && tick < 400000) {
+    E.step(g, 0.1); tick++;
+    if (g.pendingUpgrade) E.applyUpgrade(g, smart ? pickUpgradeSmart(g) : pickUpgradeDumb(g));
+    if (g.stageReady) smart ? stageSmart(g) : E.nextStage(g);
+    if (smart && tick % 20 === 0) manageSmart(g);
+    if (g.time > 3600) break;
+  }
+  return {
+    depth: g.depth, win: g.win, time: Math.round(g.time), level: g.level,
+    kills: g.killsTotal, bonds: g.bonds.length,
+    syn: g.syn ? g.syn.size : 0, awake: g.awake || null,
+    style: g.style || null, master: g.up.master || null,
+    plan: g._planStyle || null,
+    dmg: Math.round(g.stats ? g.stats.dmg : 0)
+  };
+}
+
+/* ---------- 汇总 ---------- */
+function summarize(rs, n, label) {
+  const wins = rs.filter(r => r.win).length;
+  const avgD = (rs.reduce((a, r) => a + r.depth, 0) / n).toFixed(1);
+  const avgT = rs.reduce((a, r) => a + r.time, 0) / n;
+  const avgLv = (rs.reduce((a, r) => a + r.level, 0) / n).toFixed(1);
+  const synAvg = (rs.reduce((a, r) => a + r.syn, 0) / n).toFixed(1);
+  const awakeN = rs.filter(r => r.awake).length;
+  const styleN = rs.filter(r => r.style).length;
+  const masterN = rs.filter(r => r.master).length;
+
+  console.log(`\n=== ${label} ===`);
+  console.log(`  联动 ${synAvg} 个  觉醒 ${(awakeN / n * 100).toFixed(0)}%  流派成型 ${(styleN / n * 100).toFixed(0)}%  精通 ${(masterN / n * 100).toFixed(0)}%`);
+  console.log(`通关率 ${(wins / n * 100).toFixed(1)}%  平均深度 ${avgD}/${T.maxDepth}  时长 ${(avgT / 60).toFixed(1)} 分钟  等级 ${avgLv}`);
+
+  // 深度直方图
+  const hist = {};
+  for (const r of rs) hist[r.depth] = (hist[r.depth] || 0) + 1;
+  const keys = Object.keys(hist).map(Number).sort((a, b) => a - b);
+  console.log('  深度分布：');
+  const maxBar = Math.max(...keys.map(k => hist[k]));
+  for (const d of keys) {
+    const bar = '█'.repeat(Math.round(hist[d] / maxBar * 30));
+    console.log(`   ${String(d).padStart(2)}层 ${String(hist[d]).padStart(3)} ${bar}`);
+  }
+
+  // 时长分位
+  const ts = rs.map(r => r.time).sort((a, b) => a - b);
+  const q = p => ts[Math.min(ts.length - 1, Math.floor(ts.length * p))];
+  console.log(`  时长 P10/P50/P90: ${(q(0.1) / 60).toFixed(1)} / ${(q(0.5) / 60).toFixed(1)} / ${(q(0.9) / 60).toFixed(1)} 分钟`);
+
+  // 按流派拆
+  const byPlan = {};
+  for (const r of rs) {
+    if (!r.plan) continue;
+    (byPlan[r.plan] = byPlan[r.plan] || []).push(r);
+  }
+  if (Object.keys(byPlan).length) {
+    console.log('  各流派表现：');
+    for (const k in byPlan) {
+      const arr = byPlan[k], st = E.DATA.STYLES.find(x => x.id === k);
+      const w = arr.filter(r => r.win).length;
+      const formed = arr.filter(r => r.style === k).length;
+      const mast = arr.filter(r => r.master === k).length;
+      const d = (arr.reduce((a, r) => a + r.depth, 0) / arr.length).toFixed(1);
+      console.log(`   ${st.name.padEnd(4)} 通关 ${(w / arr.length * 100).toFixed(0).padStart(3)}%  成型 ${(formed / arr.length * 100).toFixed(0).padStart(3)}%  精通 ${(mast / arr.length * 100).toFixed(0).padStart(3)}%  深度 ${d}`);
+    }
+  }
+
+  return { winRate: wins / n, avgDepth: +avgD, avgTime: avgT };
+}
+
+/* ---------- 主 ---------- */
+const N = +(process.argv[2] || 60);
+console.log(`模拟 ${N} 局 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
+
+const smartR = [], randomR = [], dumbR = [];
+const t0 = Date.now();
+for (let i = 0; i < N; i++) {
+  smartR.push(runOne(i * 7 + 1, 'smart'));
+  randomR.push(runOne(i * 7 + 2, 'random'));
+  dumbR.push(runOne(i * 7 + 3, 'dumb'));
+}
+const s1 = summarize(smartR, N, '规划流派（开局选定目标，一路凑）');
+const s2 = summarize(randomR, N, '随机流派（凑到哪个算哪个）');
+const s3 = summarize(dumbR, N, '无脑（不换装不升级机制）');
+
+console.log('\n>>> 规划 vs 随机：' + (s1.winRate * 100).toFixed(0) + '% vs ' + (s2.winRate * 100).toFixed(0) + '%，深度 ' + s1.avgDepth + ' vs ' + s2.avgDepth);
+console.log('>>> 规划 vs 无脑：' + (s1.winRate * 100).toFixed(0) + '% vs ' + (s3.winRate * 100).toFixed(0) + '%，深度 ' + s1.avgDepth + ' vs ' + s3.avgDepth);
+console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);

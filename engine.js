@@ -1,0 +1,1110 @@
+/* ============================================================
+   深渊打宝 · 引擎（纯逻辑，无 DOM，可 Node 模拟）
+   ------------------------------------------------------------
+   设计三原则：
+   1. 数据驱动：机制/触发/升级全在 DATA 里，规则只做解释
+   2. 协同优先：装备给「机制」，升级强化「已有机制」，技能烧「机制产出的资源」
+   3. 强力稀有：机制分三档，tier3 掉落率极低，避免无脑赢
+   ============================================================ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ArpgEngine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ---------------- 工具 ---------------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  /* ============================================================
+     数据层
+     ============================================================ */
+  const RARITY = [
+    { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0 },
+    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15 },
+    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35 },
+    { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60 }
+  ];
+
+  /* 触发条件 */
+  const TRIGGERS = {
+    onHit:  { name: '击中时', w: 30 },
+    onCrit: { name: '暴击时', w: 22 },
+    onKill: { name: '击杀时', w: 20 },
+    onHurt: { name: '受击时', w: 18 },
+    onTick: { name: '每3秒',  w: 10 }
+  };
+
+  /* 机制池：tier 越高越稀有、越强 */
+  const MECHANICS = {
+    /* ---- tier 1：常见，纯输出/续航 ---- */
+    split: {
+      id: 'split', name: '分裂', tier: 1, icon: '⑂',
+      desc: '攻击额外命中 2 个目标（60% 伤害）',
+      up: { name: '分裂强化', desc: '分裂 +1 目标' }
+    },
+    chain: {
+      id: 'chain', name: '弹射', tier: 1, icon: '⚡',
+      desc: '命中后弹射到下一个敌人，最多 3 次',
+      up: { name: '弹射强化', desc: '弹射 +2 次' }
+    },
+    pierce: {
+      id: 'pierce', name: '穿透', tier: 1, icon: '➤',
+      desc: '攻击贯穿范围内所有敌人',
+      up: { name: '穿透强化', desc: '攻击范围 +15' }
+    },
+    lifesteal: {
+      id: 'lifesteal', name: '吸血', tier: 1, icon: '♥',
+      desc: '造成伤害的 6% 转为生命',
+      up: { name: '嗜血', desc: '吸血 +4%' }
+    },
+    /* ---- tier 2：中等，有机制感 ---- */
+    explode: {
+      id: 'explode', name: '爆炸', tier: 2, icon: '✹',
+      desc: '命中时在目标周围爆炸（50% 伤害）',
+      up: { name: '爆炸强化', desc: '爆炸范围 +40%，伤害 +20%' }
+    },
+    shield: {
+      id: 'shield', name: '护盾', tier: 2, icon: '⛨',
+      desc: '受击时获得 8 点护盾，上限 40',
+      up: { name: '护盾强化', desc: '护盾上限 +50%' }
+    },
+    combo: {
+      id: 'combo', name: '连击', tier: 2, icon: '✦',
+      desc: '暴击累积连击点，满 5 点自动释放连斩',
+      up: { name: '连击强化', desc: '连击上限 +3，连斩伤害 +30%' }
+    },
+    mine: {
+      id: 'mine', name: '地雷', tier: 2, icon: '◉',
+      desc: '攻击有 30% 概率在脚下埋雷，踩中爆炸',
+      up: { name: '地雷强化', desc: '地雷伤害 +80%' }
+    },
+    /* ---- tier 3：稀有，改变玩法 ---- */
+    summon: {
+      id: 'summon', name: '召唤', tier: 3, icon: '☠',
+      desc: '击杀时召唤一个帮手（存活 8 秒，自动攻击）',
+      up: { name: '召唤强化', desc: '帮手伤害 +60%，存活 +4 秒' }
+    },
+    whirl: {
+      id: 'whirl', name: '旋风', tier: 3, icon: '◎',
+      desc: '攻击变为环绕自身一圈，命中所有接触的敌人',
+      up: { name: '旋风强化', desc: '旋风半径 +25%，伤害 +25%' }
+    }
+  };
+
+  /* tier 掉落权重（稀有机制极难出） */
+  const TIER_W = { 1: 69, 2: 22, 3: 9 };
+
+  /* ---- 流派：满足机制组合即成型 ---- */
+  const STYLES = [
+    { id: 'berserker', name: '狂战士', need: ['lifesteal', 'combo'], color: '#ff6a5a',
+      desc: '吸血 + 连击，贴脸换血，连斩爆发', weak: '脆，怕围殴',
+      master: { name: '血怒', desc: '吸血 +12%，连斩伤害 +100%' } },
+    { id: 'bomber', name: '爆破手', need: ['explode', 'split'], color: '#ffa040',
+      desc: '爆炸 + 分裂，成片清场', weak: '单体偏弱',
+      master: { name: '爆破专家', desc: '爆炸范围 +60%，分裂 +3 目标' } },
+    { id: 'guardian', name: '铁壁', need: ['shield', 'explode'], color: '#8ab4ff',
+      desc: '护盾 + 盾爆，挨打反伤', weak: '输出慢',
+      master: { name: '不动如山', desc: '护盾上限 +80%，盾爆伤害 ×2.5' } },
+    { id: 'summoner', name: '召唤师', need: ['summon', 'lifesteal'], color: '#b9a0f0',
+      desc: '召唤 + 血契，帮手输出兼续航', weak: '前期弱',
+      master: { name: '亡灵领主', desc: '召唤上限 +3，召唤物伤害 +80%' } },
+    { id: 'ranger', name: '游侠', need: ['chain', 'pierce'], color: '#5ce0c8',
+      desc: '弹射 + 穿透，连锁清场', weak: '依赖站位',
+      master: { name: '百步穿杨', desc: '弹射 +3 跳且不衰减，穿透 +50%' } }
+  ];
+
+  /* ---- 装备命名：前缀按主属性，后缀按稀有度 ---- */
+  const PREFIX_BY_STAT = {
+    atk:      ['锋利的', '残暴的', '嗜血的', '破军的', '斩钢的'],
+    hp:       ['厚重的', '坚韧的', '磐石的', '不朽的', '铁壁的'],
+    crit:     ['精准的', '致命的', '锐利的', '鹰眼的'],
+    critdmg:  ['狂暴的', '凶煞的', '斩杀的', '暴虐的'],
+    aspeed:   ['迅捷的', '疾风的', '灵动的', '疾影的'],
+    speed:    ['轻盈的', '疾行的', '追风的', '踏云的']
+  };
+  const SUFFIX = ['之刃', '之牙', '之怒', '之守护', '之心', '之魂', '之噬', '之歌', '之誓', '之痕'];
+
+  /* ---- 联动：两种机制各至少 1 件 ---- */
+  const SYNERGY = [
+    { id: 'bloodShield', a: 'lifesteal', b: 'shield',    name: '血盾',     desc: '满血时吸血转为护盾' },
+    { id: 'shieldBomb',  a: 'shield',    b: 'explode',   name: '盾爆',     desc: '护盾被打破时炸开一圈' },
+    { id: 'mineChain',   a: 'mine',      b: 'chain',     name: '雷链',     desc: '弹射引爆沿途地雷' },
+    { id: 'bloodPact',   a: 'summon',    b: 'lifesteal', name: '血契',     desc: '召唤物伤害也吸血' },
+    { id: 'whirlCombo',  a: 'whirl',     b: 'combo',     name: '旋风斩',   desc: '旋风每命中 +1 连击' },
+    { id: 'splitBlast',  a: 'split',     b: 'explode',   name: '连锁爆破', desc: '分裂命中也爆炸' },
+    { id: 'pierceMine',  a: 'pierce',    b: 'mine',      name: '穿刺雷',   desc: '穿透路径布下地雷' },
+    { id: 'summonBomb',  a: 'summon',    b: 'explode',   name: '自爆仆从', desc: '召唤物消失时爆炸' }
+  ];
+
+  /* ---- 觉醒：同一机制满 4 件 ---- */
+  const AWAKEN = {
+    split:     { name: '分裂·觉醒', desc: '分裂目标 2→4' },
+    chain:     { name: '弹射·觉醒', desc: '弹射伤害不再衰减' },
+    pierce:    { name: '穿透·觉醒', desc: '穿透伤害 70%→100%' },
+    lifesteal: { name: '吸血·觉醒', desc: '伤害 15% 额外转护盾' },
+    explode:   { name: '爆炸·觉醒', desc: '爆炸范围 +50%' },
+    shield:    { name: '护盾·觉醒', desc: '护盾上限翻倍' },
+    combo:     { name: '连击·觉醒', desc: '连斩伤害翻倍' },
+    mine:      { name: '地雷·觉醒', desc: '地雷引爆时连锁' },
+    summon:    { name: '召唤·觉醒', desc: '召唤物永久 + 上限 8' },
+    whirl:     { name: '旋风·觉醒', desc: '旋风伤害 +60%' }
+  };
+  /* 传说品质提高高 tier 概率 */
+  const RARITY_TIER_BOOST = [0, 0.04, 0.10, 0.18];
+
+  const BASES = [
+    { slot: 'weapon', name: '短剑', stat: 'atk',     v: 8 },
+    { slot: 'weapon', name: '战斧', stat: 'atk',     v: 12 },
+    { slot: 'weapon', name: '匕首', stat: 'atk',     v: 7 },
+    { slot: 'weapon', name: '长枪', stat: 'atk',     v: 10 },
+    { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30 },
+    { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42 },
+    { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26 },
+    { slot: 'armor',  name: '板甲', stat: 'hp',      v: 54 },
+    { slot: 'ring',   name: '指环', stat: 'atk',     v: 7 },
+    { slot: 'ring',   name: '护符', stat: 'hp',      v: 26 },
+    { slot: 'ring',   name: '宝石戒', stat: 'atk',   v: 6 },
+    { slot: 'ring',   name: '骨戒', stat: 'atk',     v: 8 },
+    { slot: 'boots',  name: '轻靴', stat: 'speed',   v: 10 },
+    { slot: 'boots',  name: '重靴', stat: 'hp',      v: 28 },
+    { slot: 'boots',  name: '疾行靴', stat: 'speed', v: 16 },
+    { slot: 'boots',  name: '铁靴', stat: 'hp',      v: 36 }
+  ];
+  const SLOTS = ['weapon', 'armor', 'ring', 'boots'];
+  const SLOT_NAME = { weapon: '武器', armor: '护甲', ring: '饰品', boots: '鞋子' };
+
+  /* 数值词条（保留少量，作为基础盘） */
+  const AFFIXES = [
+    { id: 'atk',    name: '攻击',   min: 2, max: 6,  int: true },
+    { id: 'hp',     name: '生命',   min: 6, max: 16, int: true },
+    { id: 'crit',   name: '暴击率', min: 1, max: 4,  pct: true },
+    { id: 'critdmg',name: '暴伤',   min: 8, max: 24, pct: true },
+    { id: 'aspeed', name: '攻速',   min: 3, max: 9,  pct: true },
+    { id: 'speed',  name: '移速',   min: 2, max: 6,  int: true }
+  ];
+
+  const EKINDS = [
+    { id: 'swarm',  name: '虫群', hp: 4,  atk: 2, speed: 104, r: 7,  color: '#d4703a', xp: 1 },
+    { id: 'zombie', name: '腐尸', hp: 18, atk: 4, speed: 52, r: 13, color: '#6a7a4a', xp: 2 },
+    { id: 'bat',    name: '蝠魔', hp: 12, atk: 3, speed: 84, r: 10, color: '#7a4a6a', xp: 2 },
+    { id: 'golem',  name: '石魔', hp: 42, atk: 7, speed: 38, r: 17, color: '#6a5a4a', xp: 4 },
+    { id: 'ghost',  name: '幽魂', hp: 24, atk: 6, speed: 64, r: 12, color: '#4a6a7a', xp: 3 }
+  ];
+
+  const TUNE = {
+    killsPerStage: 170,
+    stageLimit: 95,
+    maxDepth: 36,
+    enemyHpGrow: 0.30,
+    enemyAtkGrow: 0.092,
+    enemyCapBase: 42,
+    enemyCapPerDepth: 6,
+    spawnBase: 1.25,
+    spawnPerDepth: 0.022,
+    dropChance: 0.22,
+    healPerStage: 0.30,
+    fuseCost: 25,
+    xpNeedGrow: 1.95,
+    /* 战斗基础 */
+    baseAtk: 6,
+    baseHp: 100,
+    baseCrit: 5,
+    baseCritdmg: 150,
+    baseSpeed: 118,
+    baseRange: 78,
+    atkInterval: 0.62,
+    /* 羁绊：同机制 3 件 → 效果倍率 */
+    bondMult: 1.6,
+    dropBias: 0.52,
+    dropLife: 22,
+    goldPerKill: 1,
+    goldVar: 1,
+    maxDrops: 40,
+    /* 资源 */
+    comboMax: 5,
+    shieldPerHit: 8,
+    shieldMax: 40
+  };
+
+  /* ============================================================
+     机制执行器（解释器模式）
+     ctx = { g, target, dmg, power, crit }
+     ============================================================ */
+  const EXEC = {
+    split(g, ctx) {
+      if (!ctx.target || ctx.target.hp <= 0) return;
+      const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target)
+        .sort((a, b) => dist(a, g.player) - dist(b, g.player));
+      const n = (g.awake === 'split' ? 4 : 2) + (ctx.bonus || 0) + (g.up.master === 'bomber' ? 3 : 0);
+      for (let i = 0; i < n && i < others.length; i++) {
+        dealDamage(g, others[i], ctx.dmg * 0.6 * ctx.power);
+        // 连锁爆破
+        if (g.syn.has('splitBlast') && others[i] && others[i].hp > 0) {
+          EXEC.explode(g, { target: others[i], dmg: ctx.dmg * 0.5, power: ctx.power * 0.6, bonus: 0 });
+        }
+      }
+    },
+    chain(g, ctx) {
+      if (!ctx.target || ctx.target.hp <= 0) return;
+      const jumps = 3 + (ctx.bonus || 0) + (g.up.master === 'ranger' ? 3 : 0);
+      const awake = g.awake === 'chain';
+      let cur = ctx.target, dmg = ctx.dmg * 0.80;
+      const hit = new Set([cur]);
+      for (let i = 0; i < jumps; i++) {
+        let next = null, nd = 1e9;
+        for (const e of g.enemies) {
+          if (e.hp <= 0 || hit.has(e)) continue;
+          const d = dist(e, cur);
+          if (d < nd) { nd = d; next = e; }
+        }
+        if (!next || nd > 260) break;
+        hit.add(next);
+        dealDamage(g, next, dmg * ctx.power);
+        g.fx.push({ t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
+        // 雷链：引爆落点附近地雷
+        if (g.syn.has('mineChain')) {
+          for (let mi = g.mines.length - 1; mi >= 0; mi--) {
+            const m = g.mines[mi];
+            if (dist(m, next) <= 55) {
+              for (const e2 of g.enemies.slice()) if (e2 && e2.hp > 0 && dist(e2, m) <= 60) dealDamage(g, e2, m.dmg);
+              g.fx.push({ t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+              g.mines.splice(mi, 1);
+            }
+          }
+        }
+        if (!awake && g.up.master !== 'ranger') dmg *= 0.82;
+        cur = next;
+      }
+    },
+    pierce(g, ctx) {
+      if (!ctx.target || ctx.target.hp <= 0) return;
+      const p = g.player;
+      const ang = Math.atan2(ctx.target.y - p.y, ctx.target.x - p.x);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === ctx.target) continue;
+        const a2 = Math.atan2(e.y - p.y, e.x - p.x);
+        let da = Math.abs(a2 - ang); if (da > Math.PI) da = 2 * Math.PI - da;
+        if (da < 0.42 && dist(e, p) <= p.range + 20) {
+          dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.78) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
+          if (g.syn.has('pierceMine')) g.mines.push({ x: e.x, y: e.y, dmg: ctx.dmg * 0.8 * ctx.power, life: 5, armed: 0.3 });
+        }
+      }
+    },
+    lifesteal(g, ctx) {
+      const rate = 0.045 + (ctx.bonus || 0) + (g.up.master === 'berserker' ? 0.12 : 0);
+      const h = Math.max(1, Math.round(ctx.dmg * rate * ctx.power));
+      const p = g.player;
+      const before = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + h);
+      const over = h - (p.hp - before);
+      // 血盾：溢出转护盾
+      if (over > 0 && g.syn.has('bloodShield') && g.res.shieldMax > 0) {
+        g.res.shield = Math.min(g.res.shieldMax, g.res.shield + over);
+      }
+      // 觉醒：伤害 15% 额外转护盾
+      if (g.awake === 'lifesteal' && g.res.shieldMax > 0) {
+        g.res.shield = Math.min(g.res.shieldMax, g.res.shield + Math.round(ctx.dmg * 0.15 * ctx.power));
+      }
+    },
+    explode(g, ctx) {
+      if (!ctx.target || ctx.target.hp <= 0) return;
+      const R = 62 * (1 + (ctx.bonus || 0)) * (g.awake === 'explode' ? 1.5 : 1) * (g.up.master === 'bomber' ? 1.6 : 1);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === ctx.target) continue;
+        if (dist(e, ctx.target) <= R) dealDamage(g, e, ctx.dmg * 0.5 * ctx.power);
+      }
+      g.fx.push({ t: 'ring', x: ctx.target.x, y: ctx.target.y, color: '#ffa040', life: 0.3, max: 0.3, r: R });
+    },
+    shield(g, ctx) {
+      const r = g.res;
+      r.shieldMax = TUNE.shieldMax * (1 + (ctx.bonus || 0)) * (g.awake === 'shield' ? 2 : 1) * (g.up.master === 'guardian' ? 1.8 : 1);
+      r.shield = Math.min(r.shieldMax, r.shield + TUNE.shieldPerHit * ctx.power);
+    },
+    combo(g, ctx) {
+      const r = g.res;
+      r.combo = Math.min(r.comboMax, r.combo + 1);
+      if (r.combo >= r.comboMax) {
+        // 释放连斩
+        const dmg = g.player.atk * r.combo * 1.2 * ctx.power * (g.awake === 'combo' ? 2 : 1) * (g.up.master === 'berserker' ? 2.0 : 1);
+        for (const e of g.enemies.slice()) {
+          if (e && e.hp > 0 && dist(e, g.player) <= g.player.range + 40) dealDamage(g, e, dmg * 0.5);
+        }
+        g.fx.push({ t: 'ring', x: g.player.x, y: g.player.y, color: '#ffd75c', life: 0.35, max: 0.35, r: 90 });
+        r.combo = 0;
+      }
+    },
+    mine(g, ctx) {
+      if (!ctx.target || ctx.target.hp <= 0) return;
+      if (g.rng() > 0.3 * ctx.power) return;
+      g.mines.push({ x: ctx.target.x, y: ctx.target.y, dmg: ctx.dmg * 1.2 * ctx.power, life: 6, armed: 0.35 });
+    },
+    summon(g, ctx) {
+      const awake = g.awake === 'summon';
+      const capS = (awake ? 8 : 4) + (g.up.master === 'summoner' ? 3 : 0);
+      if (g.summons.length >= capS) return;
+      const dur = awake ? 9999 : 8 * (1 + (ctx.bonus || 0) * 0.5);
+      g.summons.push({
+        x: g.player.x + (g.rng() - 0.5) * 40, y: g.player.y + (g.rng() - 0.5) * 40,
+        hp: 999, life: dur, maxLife: dur, cd: 0,
+        dmg: (g.player.atk * 0.42) * ctx.power * (g.up.master === 'summoner' ? 1.8 : 1), r: 8
+      });
+    },
+    whirl(g, ctx) {
+      const R = g.player.range * 1.15 * (1 + (ctx.bonus || 0));
+      const mult = g.awake === 'whirl' ? 1.6 : 1;
+      let hits = 0;
+      for (const e of g.enemies.slice()) {
+        if (e && e.hp > 0 && e !== ctx.target && dist(e, g.player) <= R) { dealDamage(g, e, ctx.dmg * 0.8 * mult * ctx.power); hits++; }
+      }
+      g.fx.push({ t: 'ring', x: g.player.x, y: g.player.y, color: '#cfe8ff', life: 0.25, max: 0.25, r: R });
+      // 旋风斩：每命中 +1 连击
+      if (g.syn.has('whirlCombo') && g.res.comboMax > 0) {
+        for (let i = 0; i < hits; i++) EXEC.combo(g, { power: ctx.power, dmg: ctx.dmg, bonus: 0 });
+      }
+    }
+  };
+
+  /* ============================================================
+     装备生成
+     ============================================================ */
+  function rollTier(rng, rarityIdx) {
+    const boost = RARITY_TIER_BOOST[rarityIdx] || 0;
+    const w = { 1: TIER_W[1] - boost * 100, 2: TIER_W[2], 3: TIER_W[3] + boost * 100 };
+    const total = w[1] + w[2] + w[3];
+    let r = rng() * total;
+    if ((r -= w[1]) < 0) return 1;
+    if ((r -= w[2]) < 0) return 2;
+    return 3;
+  }
+  function pickMech(rng, tier) {
+    const pool = Object.values(MECHANICS).filter(m => m.tier === tier);
+    return pool[Math.floor(rng() * pool.length)].id;
+  }
+  function rollRarity(rng) {
+    const r = rng();
+    if (r > 0.985) return 3;
+    if (r > 0.90) return 2;
+    if (r > 0.62) return 1;
+    return 0;
+  }
+  function makeItem(rng, depth, forceSlot, forceRarity, biasMech) {
+    const ri = forceRarity != null ? forceRarity : rollRarity(rng);
+    const R = RARITY[ri];
+    const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
+    const base = pool[Math.floor(rng() * pool.length)];
+    const tier = rollTier(rng, ri);
+    let mech = pickMech(rng, tier);
+    if (biasMech && rng() < TUNE.dropBias) mech = biasMech;
+    const trigKeys = Object.keys(TRIGGERS);
+    const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
+    let tr = rng() * tw, trigger = 'onHit';
+    for (const k of trigKeys) { if ((tr -= TRIGGERS[k].w) < 0) { trigger = k; break; } }
+    const scale = 1 + (depth - 1) * 0.24;
+    const affixes = [];
+    const ap = AFFIXES.slice();
+    for (let i = 0; i < R.affix && ap.length; i++) {
+      const a = ap.splice(Math.floor(rng() * ap.length), 1)[0];
+      const raw = a.min + rng() * (a.max - a.min);
+      affixes.push({ id: a.id, name: a.name, v: a.int ? Math.round(raw * scale) : Math.round(raw * scale * 10) / 10, pct: !!a.pct });
+    }
+    // 命名：普通无前缀，魔法加前缀，稀有/传说加前缀+后缀
+    const pfxArr = PREFIX_BY_STAT[base.stat] || PREFIX_BY_STAT.atk;
+    // 避免「疾行的疾行靴」这种重复
+    const ok = pfxArr.filter(x => !base.name.includes(x.replace('的', '')));
+    const useArr = ok.length ? ok : pfxArr;
+    const pfx = ri >= 1 ? useArr[Math.floor(rng() * useArr.length)] : '';
+    const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
+    const fullName = pfx + base.name + sfx;
+    return {
+      slot: base.slot, base: base.name, rarity: ri, name: fullName, rname: R.name, color: R.color,
+      mech, trigger, power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
+      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale) },
+      affixes
+    };
+  }
+
+  function itemTotals(it) {
+    const o = { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0 };
+    if (!it) return o;
+    o[it.main.stat] = (o[it.main.stat] || 0) + it.main.v;
+    for (const a of it.affixes) o[a.id] = (o[a.id] || 0) + a.v;
+    return o;
+  }
+  function itemScore(it) {
+    if (!it) return 0;
+    const t = itemTotals(it);
+    return t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
+      + MECHANICS[it.mech].tier * 3;
+  }
+  // 掉落偏向：优先补齐玩家已装备但件数最少的机制（利于 2+2 流派成型）
+  function biasMechFor(g) {
+    const c = mechCounts(g.gear);
+    const owned = Object.keys(c).filter(k => c[k] >= 1);
+    if (!owned.length) return null;
+    if (owned.length === 1) return owned[0];
+    owned.sort((a, b) => c[a] - c[b]);
+    return owned[0];
+  }
+
+  function mainMech(g) {
+    const c = mechCounts(g.gear);
+    let best = null, n = 0;
+    for (const k in c) if (c[k] > n) { n = c[k]; best = k; }
+    return best;
+  }
+  function mechCounts(gear) {
+    const c = {};
+    for (const s of SLOTS) { const it = gear[s]; if (it) c[it.mech] = (c[it.mech] || 0) + 1; }
+    return c;
+  }
+  const BOND_TIERS = [
+    { need: 2, mult: 1.40, atk: 0,    label: '共鸣' },
+    { need: 3, mult: 1.80, atk: 0.10, label: '强共鸣' },
+    { need: 4, mult: 2.50, atk: 0.25, label: '全共鸣' }
+  ];
+  function bondMult(gear, mech) {
+    const n = (mechCounts(gear)[mech] || 0);
+    let m = 1;
+    for (const t of BOND_TIERS) if (n >= t.need) m = t.mult;
+    return m;
+  }
+  function activeBonds(gear) {
+    const c = mechCounts(gear), out = [];
+    for (const k in c) {
+      let tier = null;
+      for (const t of BOND_TIERS) if (c[k] >= t.need) tier = t;
+      if (tier) out.push({ mech: k, name: MECHANICS[k].name + '·' + tier.label, count: c[k], mult: tier.mult, atk: tier.atk });
+    }
+    return out;
+  }
+
+  /* ============================================================
+     属性重算
+     ============================================================ */
+  function recalc(g) {
+    const p = g.player, u = g.up;
+    let atk = TUNE.baseAtk, hp = TUNE.baseHp, crit = TUNE.baseCrit,
+      critdmg = TUNE.baseCritdmg, speed = TUNE.baseSpeed, aspeed = 0;
+    for (const s of SLOTS) {
+      const t = itemTotals(g.gear[s]);
+      atk += t.atk; hp += t.hp; crit += t.crit; critdmg += t.critdmg; speed += t.speed; aspeed += t.aspeed;
+    }
+    atk += u.atk; hp += u.hp; crit += u.crit; critdmg += u.critdmg; aspeed += u.aspeed; speed += u.speed;
+    atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
+    if (u.master) atk *= 1.30;   // 流派精通：额外 +30% 攻击
+    // 共鸣全局加成
+    g.bonds = activeBonds(g.gear);
+    let atkMult = 1;
+    for (const b of g.bonds) if (b.atk > atkMult - 1) atkMult = 1 + b.atk;
+    atk *= atkMult;
+    // 联动：每个 +8% 攻击
+    if (g.syn && g.syn.size) atk *= (1 + g.syn.size * 0.08);
+    p.atk = Math.round(atk);
+    p.maxHp = Math.round(hp);
+    p.crit = clamp(crit, 0, 60);
+    p.critdmg = clamp(critdmg, 100, 250);
+    p.speed = speed;
+    p.range = TUNE.baseRange + u.range;
+    p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
+    p.hp = clamp(p.hp, 0, p.maxHp);
+    g.mechCounts = mechCounts(g.gear);
+    // 联动 + 觉醒
+    const mcS = g.mechCounts;
+    g.syn = new Set();
+    for (const sy of SYNERGY) if ((mcS[sy.a] || 0) > 0 && (mcS[sy.b] || 0) > 0) g.syn.add(sy.id);
+    g.awake = null;
+    for (const k in mcS) if (mcS[k] >= 4) g.awake = k;
+    // 流派判定
+    g.style = null;
+    for (const st of STYLES) {
+      if (st.need.every(m => (mcS[m] || 0) > 0)) { g.style = st.id; break; }
+    }
+    // 资源上限随机制强化
+    const mc0 = mechCounts(g.gear);
+    g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
+    if (!g.res.comboMax) g.res.combo = 0;
+    g.res.shieldMax = (mc0.shield || 0) > 0 ? TUNE.shieldMax * (1 + u.shieldBonus) : 0;
+    if (!g.res.shieldMax) g.res.shield = 0;
+    return p;
+  }
+
+  /* ============================================================
+     伤害与死亡
+     ============================================================ */
+  function dealDamage(g, e, raw, opts) {
+    if (!e || e.hp <= 0) return 0;
+    const dmg = Math.max(1, Math.round(raw));
+    const crit = !!(opts && opts.crit);
+    e.hp -= dmg; e.flash = 0.14;
+    // 击退
+    const p = g.player;
+    const dx = e.x - p.x, dy = e.y - p.y;
+    const dl = Math.hypot(dx, dy) || 1;
+    const kb = Math.min(14, 3 + dmg * 0.08) * (crit ? 1.6 : 1);
+    e.kx = (e.kx || 0) + dx / dl * kb;
+    e.ky = (e.ky || 0) + dy / dl * kb;
+    // 屏幕震动
+    if (crit) g.shake = Math.min(2.6, (g.shake || 0) + 1.1);
+    else if (dmg > p.atk * 2) g.shake = Math.min(2.6, (g.shake || 0) + 0.35);
+    // 血花粒子
+    const nSp = crit ? 5 : 3;
+    for (let i = 0; i < nSp; i++) {
+      const a = Math.atan2(dy, dx) + (g.rng() - 0.5) * 1.6;
+      const sp = 90 + g.rng() * 130;
+      g.fx.push({ t: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        color: crit ? '#ffd75c' : '#ff6a5a', life: 0.34, max: 0.34, r: 1.6 + g.rng() * 1.6 });
+    }
+    if (!opts || !opts.silent) {
+      g.fx.push({ t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(dmg),
+        color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
+    }
+    if (e.hp <= 0) killEnemy(g, e);
+    return dmg;
+  }
+
+  function killEnemy(g, e) {
+    if (e.dead) return;
+    e.dead = true;
+    g.kills++; g.killsTotal++;
+    // 碎裂粒子
+    for (let i = 0; i < 8; i++) {
+      const a = g.rng() * 6.283, sp = 60 + g.rng() * 190;
+      g.fx.push({ t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5 });
+    }
+    g.fx.push({ t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
+    g.gold += Math.round((TUNE.goldPerKill + Math.floor(g.rng() * TUNE.goldVar) + Math.floor(g.depth / 6)) * (g.up.goldMult || 1));
+    g.fx.push({ t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
+    const i = g.enemies.indexOf(e);
+    if (i >= 0) g.enemies.splice(i, 1);
+    gainXp(g, e.xp);
+    // 掉落：留在原地，要玩家走过去捡
+    if (g.rng() < TUNE.dropChance) {
+      const it = makeItem(g.rng, g.depth, null, null, biasMechFor(g));
+      if (g.drops.length >= TUNE.maxDrops) g.drops.shift();
+      g.drops.push({ x: e.x, y: e.y, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
+      g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 6, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
+    }
+    // onKill 机制
+    triggerMechs(g, 'onKill', e, g.player.atk);
+  }
+
+  /* 触发所有匹配的机制 */
+  function triggerMechs(g, trigger, target, baseDmg, crit) {
+    const counts = g.mechCounts || {};
+    for (const s of SLOTS) {
+      const it = g.gear[s];
+      if (!it || it.trigger !== trigger) continue;
+      const fn = EXEC[it.mech];
+      if (!fn) continue;
+      const bond = bondMult(g.gear, it.mech);
+      fn(g, { target, dmg: baseDmg, power: it.power * bond, crit: !!crit, bonus: 0 });
+    }
+  }
+
+  function addLog(g, t) { g.log.push(t); if (g.log.length > 30) g.log.shift(); }
+
+  function gainXp(g, n) {
+    g.xp += n;
+    while (g.xp >= g.xpNeed) {
+      g.xp -= g.xpNeed; g.level++;
+      g.xpNeed = Math.round(g.xpNeed * TUNE.xpNeedGrow);
+      levelUp(g);
+    }
+  }
+
+  /* ============================================================
+     升级池：通用 + 已有机制强化
+     ============================================================ */
+  function buildUpgradePool(g) {
+    const pool = [];
+    // 通用
+    pool.push({ id: 'u_atk', name: '锋利', desc: '攻击 +5', apply: () => { g.up.atk += 5; } });
+    pool.push({ id: 'u_hp', name: '坚韧', desc: '最大生命 +25', apply: () => { g.up.hp += 25; } });
+    pool.push({ id: 'u_crit', name: '致命', desc: '暴击率 +5%', apply: () => { g.up.crit += 5; } });
+    pool.push({ id: 'u_critdmg', name: '重击', desc: '暴伤 +25%', apply: () => { g.up.critdmg += 25; } });
+    pool.push({ id: 'u_aspeed', name: '迅捷', desc: '攻速 +10%', apply: () => { g.up.aspeed += 10; } });
+    // 攻击形态：横扫 / 回旋斩（二选一，选过不再出现）
+    if (!g.up.sweep && !g.up.whirl) {
+      pool.push({ id: 'u_sweep', name: '横扫', desc: '攻击变为前方扇形，范围内全部敌人全额伤害', form: true,
+        apply: () => { g.up.sweep = true; } });
+      pool.push({ id: 'u_whirl', name: '回旋斩', desc: '攻击变为 360° 全方位，无死角', form: true,
+        apply: () => { g.up.whirl = true; } });
+    }
+
+    // 交易型：有代价的强化
+    pool.push({ id: 't_rage', name: '狂怒', desc: '攻击 +35%　生命 −20%', trade: true,
+      apply: () => { g.up.atkMult *= 1.35; g.up.hpMult *= 0.80; } });
+    pool.push({ id: 't_glass', name: '玻璃大炮', desc: '暴击 +18%　生命 −30%', trade: true,
+      apply: () => { g.up.crit += 18; g.up.hpMult *= 0.70; } });
+    pool.push({ id: 't_fortress', name: '铁壁', desc: '生命 +45%　移速 −18%', trade: true,
+      apply: () => { g.up.hpMult *= 1.45; g.up.speed -= 20; } });
+    pool.push({ id: 't_zeal', name: '狂热', desc: '攻速 +25%　攻击 −12%', trade: true,
+      apply: () => { g.up.aspeed += 25; g.up.atkMult *= 0.88; } });
+    pool.push({ id: 't_greed', name: '贪婪', desc: '金币 +50%　生命 −15%', trade: true,
+      apply: () => { g.up.goldMult = (g.up.goldMult || 1) * 1.5; g.up.hpMult *= 0.85; } });
+
+    // 流派精通：满足组合才出现，且只能选一个
+    if (!g.up.master) {
+      for (const st of STYLES) {
+        if (!st.need.every(m => (g.mechCounts[m] || 0) > 0)) continue;
+        pool.push({
+          id: 's_' + st.id, name: st.master.name, desc: st.master.desc, style: true, styleId: st.id,
+          apply: () => { g.up.master = st.id; }
+        });
+      }
+    }
+
+    // 已有机制强化（每件装备的机制）
+    const seen = new Set();
+    for (const s of SLOTS) {
+      const it = g.gear[s];
+      if (!it || seen.has(it.mech)) continue;
+      seen.add(it.mech);
+      const M = MECHANICS[it.mech];
+      pool.push({
+        id: 'm_' + it.mech, name: M.up.name, desc: M.up.desc, mech: it.mech,
+        apply: () => { g.up.mechBonus = g.up.mechBonus || {}; g.up.mechBonus[it.mech] = (g.up.mechBonus[it.mech] || 0) + 1; }
+      });
+    }
+    return pool;
+  }
+
+  function levelUp(g) {
+    const pool = buildUpgradePool(g);
+    const picks = [];
+    for (let i = 0; i < 3 && pool.length; i++) {
+      picks.push(pool.splice(Math.floor(g.rng() * pool.length), 1)[0]);
+    }
+    // 3 级起强制给一次攻击形态选择（横扫 / 回旋斩）
+    if (!g.up.sweep && !g.up.whirl && g.level >= 3 && !picks.some(u => u.form)) {
+      const fi = pool.findIndex(u => u.form);
+      if (fi >= 0) picks[picks.length - 1] = pool.splice(fi, 1)[0];
+    }
+    g.pendingUpgrade = picks;
+    g.paused = true;
+  }
+
+  function applyUpgrade(g, idx) {
+    const u = g.pendingUpgrade && g.pendingUpgrade[idx];
+    if (!u) return false;
+    u.apply();
+    g.pendingUpgrade = null;
+    g.paused = false;
+    // 机制强化 → 提升对应装备 power
+    if (u.mech) {
+      for (const s of SLOTS) {
+        const it = g.gear[s];
+        if (it && it.mech === u.mech) it.power += 0.18;
+      }
+    }
+    recalc(g);
+    return true;
+  }
+
+  /* ============================================================
+     开局
+     ============================================================ */
+  function newGame(seed) {
+    const g = {
+      seed: seed >>> 0, rng: mulberry32(seed >>> 0),
+      time: 0, depth: 1, kills: 0, killsNeed: TUNE.killsPerStage,
+      level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
+      gear: { weapon: null, armor: null, ring: null, boots: null },
+      pool: { weapon: [], armor: [], ring: [], boots: [] },
+      up: { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, comboMax: 0, shieldBonus: 0, mechBonus: {}, atkMult: 1, hpMult: 1, master: null, sweep: false, whirl: false },
+      player: {
+        face: -Math.PI / 2, x: 0, y: 0, hp: 100, maxHp: 100, atk: 6, crit: 5, critdmg: 150, speed: 118,
+        atkInterval: 0.62, atkCd: 0, range: 78, r: 14, flash: 0, atkAnim: 0 },
+      res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0 },
+      syn: new Set(), awake: null, shake: 0, stageTime: 0, enrage: 0,
+      input: { dx: 0, dy: 0, active: false },
+      enemies: [], drops: [], mines: [], summons: [], fx: [],
+      spawnTimer: 0.4, tickTimer: 0,
+      paused: false, stageReady: false, pendingUpgrade: null,
+      over: false, win: false,
+      bonds: [], mechCounts: {}, log: []
+    };
+    recalc(g);
+    g.player.hp = g.player.maxHp;
+    return g;
+  }
+
+  /* ============================================================
+     刷怪
+     ============================================================ */
+  function spawnAt(g, k, ang, dd) {
+    const d = g.depth;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow, d - 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow, d - 1);
+    const p = g.player;
+    g.enemies.push({
+      x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
+      hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
+      speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
+      kx: 0, ky: 0, spawn: 0.25
+    });
+  }
+
+  function spawnEnemy(g) {
+    const d = g.depth;
+    const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
+    const k = EKINDS[Math.floor(g.rng() * (maxIdx + 1))];
+    spawnAt(g, k, g.rng() * Math.PI * 2, 190 + g.rng() * 150);
+  }
+
+  /* 成群刷新：从一个方向涌来一簇 */
+  function spawnWave(g) {
+    const d = g.depth;
+    const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
+    const n = 5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0);
+    const baseAng = g.rng() * Math.PI * 2;
+    // 前几层全是虫群，后面混编
+    const swarmChance = d <= 2 ? 0.85 : (d <= 6 ? 0.5 : 0.3);
+    const allSwarm = g.rng() < swarmChance;
+    for (let i = 0; i < n; i++) {
+      const k = allSwarm ? EKINDS[0] : EKINDS[Math.floor(g.rng() * (maxIdx + 1))];
+      const ang = baseAng + (g.rng() - 0.5) * 0.9;
+      const dd = 210 + g.rng() * 130;
+      spawnAt(g, k, ang, dd);
+    }
+  }
+
+  /* ============================================================
+     主循环 step
+     ============================================================ */
+  function step(g, dt) {
+    if (g.over || g.paused) return;
+    const p = g.player;
+    g.time += dt;
+
+    /* --- 刷怪 --- */
+    g.spawnTimer -= dt;
+    const cap = TUNE.enemyCapBase + g.depth * TUNE.enemyCapPerDepth;
+    if (g.spawnTimer <= 0 && g.enemies.length < cap) {
+      g.spawnTimer = Math.max(0.30, 0.72 - g.depth * 0.008);
+      spawnWave(g);
+    }
+
+    /* --- 每 3 秒触发 onTick --- */
+    g.tickTimer += dt;
+    if (g.tickTimer >= 3) {
+      g.tickTimer -= 3;
+      const near = nearestEnemy(g);
+      if (near) triggerMechs(g, 'onTick', near, p.atk, false);
+    }
+
+    /* --- 掉落物寿命 + 拾取 --- */
+    for (let i = g.drops.length - 1; i >= 0; i--) {
+      const d = g.drops[i];
+      d.life -= dt;
+      if (d.life <= 0) { g.drops.splice(i, 1); continue; }
+      if (dist(d, p) < 30) { pickupDrop(g, i); }
+    }
+
+    /* --- 移动：最近敌人 / 掉落物 --- */
+    const near = nearestEnemy(g);
+    let drop = null, ddist = 1e9;
+    for (const d of g.drops) { const t = dist(d, p); if (t < ddist) { ddist = t; drop = d; } }
+    let target = near, goDrop = false;
+    if (drop) {
+      const nd = near ? dist(near, p) : 1e9;
+      // 掉落物比敌人近 50 以上，或没敌人 → 先去捡
+      if (ddist < nd - 50 || !near) { target = drop; goDrop = true; }
+    }
+    // 敌人在攻击范围内时，优先打（不跑去捡）
+    if (near && dist(near, p) <= p.range) { target = near; goDrop = false; }
+    const inp = g.input;
+    if (inp && inp.active && (inp.dx || inp.dy)) {
+      // 手动摇杆：完全由玩家控制走位
+      const m = Math.hypot(inp.dx, inp.dy) || 1;
+      p.x += (inp.dx / m) * p.speed * dt;
+      p.y += (inp.dy / m) * p.speed * dt;
+      p.face = Math.atan2(inp.dy, inp.dx);
+    } else if (target) {
+      const d = dist(target, p);
+      const stop = goDrop ? 8 : p.range * 0.85;
+      if (d > stop) {
+        p.x += (target.x - p.x) / d * p.speed * dt;
+        p.y += (target.y - p.y) / d * p.speed * dt;
+      }
+    } else {
+      p.x += Math.cos(g.time * 0.7) * p.speed * 0.5 * dt;
+      p.y += Math.sin(g.time * 0.9) * p.speed * 0.5 * dt;
+    }
+
+    /* --- 攻击 --- */
+    p.atkAnim = Math.max(0, p.atkAnim - dt);
+    p.atkCd -= dt;
+    // 朝向：有摇杆输入时已设置，否则朝最近敌人
+    if (near && !(g.input && g.input.active && (g.input.dx || g.input.dy))) {
+      p.face = Math.atan2(near.y - p.y, near.x - p.x);
+    }
+    if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
+      p.atkCd = p.atkInterval;
+      const isCrit = g.rng() * 100 < p.crit;
+      let dmg = p.atk * (isCrit ? p.critdmg / 100 : 1);
+      p.atkAnim = 0.13;
+      // 攻击形态：默认单体 + 溅射；「横扫」前方扇形全额；「回旋斩」360° 全额
+      const FRONT = 1.92;
+      const sweep = [];
+      for (const e of g.enemies) {
+        if (!e || e.hp <= 0) continue;
+        if (dist(e, p) > p.range + e.r * 0.5) continue;
+        let mult;
+        if (g.up.whirl) {
+          mult = 1.0;
+        } else if (g.up.sweep) {
+          let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
+          if (da > Math.PI) da = Math.PI * 2 - da;
+          mult = da <= FRONT ? 1.0 : 0.5;
+        } else {
+          mult = (e === near) ? 1.0 : 0.55;
+        }
+        sweep.push({ e, mult });
+      }
+      g.fx.push({ t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+      for (const h of sweep) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
+      // 机制：onHit / onCrit
+      triggerMechs(g, 'onHit', near, dmg, isCrit);
+      if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
+    }
+
+    /* --- 敌人行动 --- */
+    for (let i = g.enemies.length - 1; i >= 0; i--) {
+      const e = g.enemies[i];
+      if (!e || e.hp <= 0) continue;
+      e.flash = Math.max(0, e.flash - dt);
+      if (e.spawn > 0) e.spawn = Math.max(0, e.spawn - dt);
+      if (e.kx || e.ky) {
+        e.x += e.kx; e.y += e.ky;
+        e.kx *= 0.78; e.ky *= 0.78;
+        if (Math.abs(e.kx) < 0.4) e.kx = 0;
+        if (Math.abs(e.ky) < 0.4) e.ky = 0;
+      }
+      const d = dist(p, e);
+      if (d > e.r + p.r - 4) {
+        e.x += (p.x - e.x) / d * e.speed * dt;
+        e.y += (p.y - e.y) / d * e.speed * dt;
+      } else {
+        e.cd -= dt;
+        if (e.cd <= 0) {
+          e.cd = 0.9;
+          hurtPlayer(g, e.atk);
+          if (g.over) return;
+        }
+      }
+    }
+
+    /* --- 地雷 --- */
+    for (let i = g.mines.length - 1; i >= 0; i--) {
+      const m = g.mines[i];
+      if (!m) continue;
+      m.life -= dt; m.armed -= dt;
+      if (m.life <= 0) { g.mines.splice(i, 1); continue; }
+      if (m.armed > 0) continue;
+      for (const e of g.enemies) {
+        if (e && e.hp > 0 && dist(e, m) < e.r + 14) {
+          for (const e2 of g.enemies.slice()) {
+            if (e2 && e2.hp > 0 && dist(e2, m) < 60) dealDamage(g, e2, m.dmg);
+          }
+          g.fx.push({ t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+          g.mines.splice(i, 1);
+          // 地雷觉醒：连锁引爆附近地雷
+          if (g.awake === 'mine') {
+            for (let mi = g.mines.length - 1; mi >= 0; mi--) {
+              const m2 = g.mines[mi];
+              if (dist(m2, m) <= 90) {
+                for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) <= 60) dealDamage(g, e3, m2.dmg);
+                g.fx.push({ t: 'ring', x: m2.x, y: m2.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+                g.mines.splice(mi, 1);
+              }
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    /* --- 召唤物 --- */
+    for (let i = g.summons.length - 1; i >= 0; i--) {
+      const s = g.summons[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        // 自爆仆从
+        if (g.syn && g.syn.has('summonBomb')) {
+          for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, s) <= 65) dealDamage(g, e, s.dmg * 2);
+          g.fx.push({ t: 'ring', x: s.x, y: s.y, color: '#b9a0f0', life: 0.3, max: 0.3, r: 65 });
+        }
+        g.summons.splice(i, 1); continue;
+      }
+      let tgt = null, td = 1e9;
+      for (const e of g.enemies) { const d = dist(e, s); if (d < td) { td = d; tgt = e; } }
+      if (!tgt) continue;
+      if (td > 30) { s.x += (tgt.x - s.x) / td * 110 * dt; s.y += (tgt.y - s.y) / td * 110 * dt; }
+      s.cd -= dt;
+      if (s.cd <= 0 && td < 90) {
+        s.cd = 0.8;
+        const d = dealDamage(g, tgt, s.dmg);
+        // 血契：召唤物伤害吸血
+        if (g.syn && g.syn.has('bloodPact')) {
+          g.player.hp = Math.min(g.player.maxHp, g.player.hp + Math.max(1, Math.round(d * 0.06)));
+        }
+      }
+    }
+
+    /* --- 特效 --- */
+    for (let i = g.fx.length - 1; i >= 0; i--) {
+      const f = g.fx[i];
+      f.life -= dt;
+      if (f.t === 'spark' || f.t === 'bit') {
+        f.x += f.vx * dt; f.y += f.vy * dt;
+        f.vx *= 0.9; f.vy *= 0.9;
+        if (f.t === 'bit') f.vy += 260 * dt;
+      }
+      if (f.life <= 0) g.fx.splice(i, 1);
+    }
+    if (g.fx.length > 260) g.fx.splice(0, g.fx.length - 260);
+    // 震动衰减
+    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 42);
+
+    /* --- 层超时：防止磨不动又不死的僵局 --- */
+    g.stageTime += dt;
+    if (g.stageTime > TUNE.stageLimit) {
+      g.enrage += dt;
+      // 每秒流失 2% 最大生命，逼玩家结束
+      p.hp -= p.maxHp * 0.02 * dt;
+      if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
+      if (g.fx.length < 200 && Math.random() < 0.15) {
+        g.fx.push({ t: 'text', x: p.x + (Math.random()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
+      }
+    }
+
+    /* --- 清层 --- */
+    if (g.kills >= g.killsNeed && !g.stageReady) {
+      g.stageReady = true; g.paused = true;
+    }
+  }
+
+  function pickupDrop(g, i) {
+    const d = g.drops[i];
+    if (!d) return;
+    g.drops.splice(i, 1);
+    const it = d.item;
+    if (!g.gear[it.slot]) {
+      g.gear[it.slot] = it; recalc(g);
+      addLog(g, `装备 ${it.base}·${MECHANICS[it.mech].name}`);
+    } else {
+      g.pool[it.slot].push(it);
+      addLog(g, `${it.base}·${MECHANICS[it.mech].name}`);
+    }
+    g.fx.push({ t: 'ring', x: d.x, y: d.y, color: it.color, life: 0.3, max: 0.3, r: 18 });
+  }
+
+  function nearestEnemy(g) {
+    let near = null, nd = 1e9;
+    for (const e of g.enemies) {
+      if (e.hp <= 0) continue;
+      const d = dist(e, g.player);
+      if (d < nd) { nd = d; near = e; }
+    }
+    return near;
+  }
+
+  function hurtPlayer(g, raw) {
+    const p = g.player, r = g.res;
+    let dmg = Math.max(1, Math.round(raw));
+    // 护盾先吃
+    if (r.shield > 0) {
+      const absorb = Math.min(r.shield, dmg);
+      r.shield -= absorb; dmg -= absorb;
+      g.fx.push({ t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + absorb, color: '#8ab4ff', life: 0.7, max: 0.7 });
+      // 盾爆：护盾被打破时炸一圈
+      if (r.shield <= 0 && g.syn && g.syn.has('shieldBomb')) {
+        const bombMult = g.up.master === 'guardian' ? 7.5 : 3;
+        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 85) dealDamage(g, e, absorb * bombMult);
+        g.fx.push({ t: 'ring', x: p.x, y: p.y, color: '#8ab4ff', life: 0.35, max: 0.35, r: 85 });
+      }
+    }
+    if (dmg > 0) {
+      p.hp -= dmg; p.flash = 0.16;
+      g.fx.push({ t: 'text', x: p.x, y: p.y - 22, txt: '-' + dmg, color: '#ff6b6b', life: 0.8, max: 0.8 });
+    }
+    triggerMechs(g, 'onHurt', null, p.atk, false);
+    if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
+  }
+
+  /* ============================================================
+     关卡推进
+     ============================================================ */
+  function nextStage(g) {
+    g.depth++;
+    if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
+    g.kills = 0;
+    g.stageTime = 0; g.enrage = 0;
+    g.killsNeed = Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05));
+    g.stageReady = false; g.paused = false;
+    g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
+    addLog(g, `深度 ${g.depth}`);
+  }
+  function stayStage(g) {
+    g.killsNeed += Math.round(g.killsNeed * 0.5);
+    g.stageTime = 0; g.enrage = 0;
+    g.stageReady = false; g.paused = false;
+  }
+
+  /* ============================================================
+     装备操作
+     ============================================================ */
+  function equip(g, slot, idx) {
+    const it = (g.pool[slot] || [])[idx];
+    if (!it) return false;
+    const old = g.gear[slot];
+    g.gear[slot] = it;
+    g.pool[slot].splice(idx, 1);
+    if (old) g.pool[slot].push(old);
+    recalc(g);
+    return true;
+  }
+  function sellPrice(it, depth) {
+    return Math.round([5, 12, 30, 60][it.rarity] * (1 + depth * 0.2));
+  }
+  function sell(g, slot, idx) {
+    const it = (g.pool[slot] || [])[idx];
+    if (!it) return 0;
+    const v = sellPrice(it, g.depth);
+    g.gold += v; g.pool[slot].splice(idx, 1);
+    return v;
+  }
+  function fuse(g, slot, a, b) {
+    const arr = g.pool[slot] || [];
+    const A = arr[a], B = arr[b];
+    if (!A || !B || a === b || g.gold < TUNE.fuseCost) return null;
+    const ri = Math.min(3, Math.max(A.rarity, B.rarity) + 1);
+    g.gold -= TUNE.fuseCost;
+    const it = makeItem(g.rng, g.depth, slot, ri, biasMechFor(g));
+    [a, b].sort((x, y) => y - x).forEach(k => arr.splice(k, 1));
+    arr.push(it);
+    return it;
+  }
+
+  /* ============================================================
+     导出
+     ============================================================ */
+  return {
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES },
+    mulberry32, clamp,
+    newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
+    applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse,
+    SLOTS
+  };
+});

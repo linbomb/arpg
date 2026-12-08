@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090027"></script>
+<script src="engine.js?v=202612090039"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -407,6 +407,12 @@ function draw(){
     if (e.flash > 0) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; }
     enemyShape(kind, er, e.flash, g.time, e);
     ctx.shadowBlur = 0;
+    // 受击冲击环
+    if (e.flash > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + Math.min(0.75, e.flash * 4) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0,0,er*1.18,0,6.283); ctx.stroke();
+    }
     enemyEyes(kind, er);
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -462,18 +468,37 @@ function draw(){
     ctx.arc(0, 0, p.range, p.face - FR, p.face + FR);
     ctx.closePath();
     const fg = ctx.createRadialGradient(0,0,p.range*0.25,0,0,p.range);
-    fg.addColorStop(0, 'rgba(120,200,255,.10)');
-    fg.addColorStop(1, 'rgba(120,200,255,.02)');
+    fg.addColorStop(0, 'rgba(120,200,255,.07)');
+    fg.addColorStop(1, 'rgba(120,200,255,.015)');
     ctx.fillStyle = fg; ctx.fill();
-    ctx.strokeStyle = 'rgba(120,200,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,200,255,.10)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
-  // 身体：随朝向旋转，眼睛朝移动方向
-  const sc = 1 + p.atkAnim*0.9;
+  // 身体：随朝向旋转，眼睛朝移动方向；不同攻击形态用不同动作
+  const ap = Math.min(1, p.atkAnim / 0.13);   // 1 → 0
+  const swinging = p.atkAnim > 0;
+  let extraRot = 0, lunge = 0, sx = 1, sy = 1;
+  if (swinging) {
+    if (g.up.whirl) {
+      // 回旋斩：身体快速转一圈，微微鼓胀
+      extraRot = (1 - ap) * 5.2;
+      sx = 1 + ap * 0.08; sy = 1 - ap * 0.08;
+    } else if (g.up.sweep) {
+      // 横扫：拧腰 + 小前冲，横向拉宽
+      extraRot = Math.sin(ap * Math.PI) * 0.34;
+      lunge = Math.sin(ap * Math.PI) * 4;
+      sx = 1 + ap * 0.14; sy = 1 - ap * 0.07;
+    } else {
+      // 单体：向前突刺，沿朝向拉伸
+      lunge = Math.sin(ap * Math.PI) * 7;
+      sx = 1 + ap * 0.24; sy = 1 - ap * 0.15;
+    }
+  }
   ctx.save();
-  ctx.rotate(p.face);
-  ctx.scale(sc, sc);
+  ctx.rotate(p.face + extraRot);
+  ctx.translate(lunge, 0);
+  ctx.scale(sx, sy);
   ctx.shadowColor = '#4a9eff'; ctx.shadowBlur = 18;
   ctx.fillStyle = p.flash > 0 ? '#ff8080' : '#5ab0ff';
   ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
@@ -524,12 +549,38 @@ function draw(){
       const R = Math.min(p.range*0.9, (f.dist||p.range*0.8)+6);
       ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang);
       ctx.globalAlpha = a;
-      const spread = f.big ? 1.0 : 0.72;
-      ctx.strokeStyle = f.big ? '#ffe08a' : '#cfe8ff'; ctx.lineWidth = f.big ? 5 : 3.2; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(0,0,R,-spread,spread); ctx.stroke();
-      ctx.globalAlpha = a*0.45; ctx.lineWidth = f.big ? 9 : 6;
-      ctx.strokeStyle = f.big ? '#ffb020' : '#5ab0ff';
-      ctx.beginPath(); ctx.arc(0,0,R*0.97,-spread*0.85,spread*0.85); ctx.stroke();
+      ctx.lineCap = 'round';
+      if (g.up.whirl) {
+        // 回旋斩：两道对称刀光随攻击旋转一圈
+        ctx.rotate((1 - a) * 7.2);
+        ctx.strokeStyle = f.big ? '#ffe08a' : '#dff0ff';
+        ctx.lineWidth = f.big ? 5 : 3.6;
+        ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.55,0.55); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0,0,R*0.72,Math.PI-0.4,Math.PI+0.4); ctx.stroke();
+        ctx.globalAlpha = a*0.35; ctx.lineWidth = f.big ? 10 : 7;
+        ctx.strokeStyle = f.big ? '#ffb020' : '#5ab0ff';
+        ctx.beginPath(); ctx.arc(0,0,R*0.92,-0.95,0.95); ctx.stroke();
+      } else if (g.up.sweep) {
+        // 横扫：宽扇形双层刀光
+        const spread = 1.15 + (1-a)*0.3;
+        ctx.strokeStyle = f.big ? '#ffe08a' : '#cfe8ff';
+        ctx.lineWidth = f.big ? 6 : 4;
+        ctx.beginPath(); ctx.arc(0,0,R,-spread,spread); ctx.stroke();
+        ctx.globalAlpha = a*0.4; ctx.strokeStyle = f.big ? '#ffb020' : '#5ab0ff';
+        ctx.lineWidth = f.big ? 12 : 8;
+        ctx.beginPath(); ctx.arc(0,0,R*0.96,-spread*0.8,spread*0.8); ctx.stroke();
+      } else {
+        // 单体：短促刺击 + 前冲线 + 刺尖；每刀随机上挑/下劈
+        ctx.rotate((hash2(f.x|0, f.y|0) - 0.5) * 0.36);
+        ctx.strokeStyle = f.big ? '#ffe08a' : '#cfe8ff';
+        ctx.lineWidth = f.big ? 5 : 3.4;
+        ctx.beginPath(); ctx.arc(0,0,R,-0.62,0.62); ctx.stroke();
+        ctx.globalAlpha = a*0.8;
+        ctx.beginPath(); ctx.moveTo(R*0.25,0); ctx.lineTo(R+9,0); ctx.stroke();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = f.big ? 'rgba(255,224,138,.9)' : 'rgba(207,232,255,.85)';
+        ctx.beginPath(); ctx.moveTo(R+16,0); ctx.lineTo(R+4,-4.5); ctx.lineTo(R+4,4.5); ctx.closePath(); ctx.fill();
+      }
       ctx.restore(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
     }
   }

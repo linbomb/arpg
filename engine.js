@@ -588,7 +588,7 @@
       } else {
         // 品质向：高方差——要么极品要么垃圾，考验选卡眼光
         const roll = g.rng();
-        const qri = mode === 'start' ? 1 : (roll < 0.40 ? 3 : (roll < 0.65 ? 2 : 0));
+        const qri = mode === 'start' ? 1 : (roll < 0.45 ? 3 : (roll < 0.75 ? 2 : 0));
         it = makeItem(g, g.depth, slot, qri, null);
       }
       out.push(it);
@@ -1132,7 +1132,7 @@
      ============================================================ */
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
-    const late = Math.max(0, d - 16) * 0.0025;   // 后期陡增：放大"会不会选装备"的差距
+    const late = Math.max(0, d - 16) * 0.0042;   // 后期陡增：放大"会不会选装备"的差距
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
     const p = g.player;
@@ -1174,7 +1174,7 @@
   const BOSS_HP_BASE = 42;   // 参照石魔基础血量
   function spawnBoss(g) {
     const d = g.depth;
-    const late = Math.max(0, d - 16) * 0.0025;
+    const late = Math.max(0, d - 16) * 0.0042;
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
     const p = g.player;

@@ -235,8 +235,8 @@
   ];
 
   const TUNE = {
-    killsPerStage: 60,
-    stageLimit: 130,
+    killsPerStage: 115,
+    stageLimit: 100,
     maxDepth: 36,
     enemyHpGrow: 0.252,
     enemyAtkGrow: 0.085,
@@ -927,10 +927,11 @@
       p.x += (inp.dx / m) * p.speed * dt;
       p.y += (inp.dy / m) * p.speed * dt;
       p.face = Math.atan2(inp.dy, inp.dx);
-    } else if (goDrop && target) {
-      // 只自动去捡掉落物，不自动追怪（暗黑式：自己走位找怪）
+    } else if (target) {
+      // 自动走向目标（怪或掉落物），手动摇杆可随时接管
       const d = dist(target, p);
-      if (d > 8) {
+      const stop = goDrop ? 8 : p.range * 0.85;
+      if (d > stop) {
         p.x += (target.x - p.x) / d * p.speed * dt;
         p.y += (target.y - p.y) / d * p.speed * dt;
       }

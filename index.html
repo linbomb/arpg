@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090025"></script>
+<script src="engine.js?v=202612090027"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -210,6 +210,107 @@ requestAnimationFrame(loop);
 function hash2(x,y){ let h = Math.imul(x|0,374761393) + Math.imul(y|0,668265263);
   h = Math.imul(h^(h>>>13), 1274126177); return ((h^(h>>>16))>>>0)/4294967296; }
 
+/* 角度插值（走最短弧） */
+function angLerp(a,b,t){ let d=((b-a+Math.PI)%6.283185+6.283185)%6.283185-Math.PI; return a+d*t; }
+
+/* 按颜色识别怪物种类，渲染层零引擎改动 */
+function enemyKind(e){
+  if(e.boss) return 'boss';
+  switch(e.color){
+    case '#d4703a': return 'swarm';
+    case '#6a7a4a': return 'zombie';
+    case '#7a4a6a': return 'bat';
+    case '#6a5a4a': return 'golem';
+    case '#4a6a7a': return 'ghost';
+    default: return 'blob';
+  }
+}
+
+/* 怪物身体：局部坐标，+x 为前方 */
+function enemyShape(kind, er, flash, t, e){
+  const fill = flash > 0 ? '#ffffff' : e.color;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  if(kind === 'swarm'){
+    ctx.moveTo(er*1.25,0); ctx.lineTo(0,-er*0.85); ctx.lineTo(-er*0.95,0); ctx.lineTo(0,er*0.85);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = Math.max(1, er*0.12);
+    ctx.beginPath();
+    ctx.moveTo(er*0.75,-er*0.18); ctx.lineTo(er*1.55,-er*0.8);
+    ctx.moveTo(er*0.75, er*0.18); ctx.lineTo(er*1.55, er*0.8); ctx.stroke();
+  } else if(kind === 'zombie'){
+    const r = er*0.92;
+    ctx.moveTo(-r*0.75,-r);
+    ctx.quadraticCurveTo(r*1.05,-r*1.05, r*0.95,-r*0.25);
+    ctx.quadraticCurveTo(r*1.0, r*0.95, r*0.1, r*0.95);
+    ctx.quadraticCurveTo(-r*1.05, r*0.9, -r*0.95, r*0.1);
+    ctx.quadraticCurveTo(-r*1.0,-r*0.95, -r*0.75,-r);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.16)';
+    ctx.beginPath(); ctx.arc(-er*0.35, er*0.3, er*0.3, 0, 6.283); ctx.fill();
+  } else if(kind === 'bat'){
+    const flap = 0.72 + Math.sin(t*11 + e.x*0.05) * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(-er*0.2,-er*0.3); ctx.lineTo(-er*1.5,-er*1.3*flap); ctx.lineTo(-er*0.85,-er*0.05);
+    ctx.closePath();
+    ctx.moveTo(-er*0.2, er*0.3); ctx.lineTo(-er*1.5, er*1.3*flap); ctx.lineTo(-er*0.85, er*0.05);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0,0,er*1.05,er*0.8,0,0,6.283); ctx.fill();
+  } else if(kind === 'golem'){
+    for(let i=0;i<6;i++){ const a = i*Math.PI/3 + Math.PI/6;
+      const x = Math.cos(a)*er, y = Math.sin(a)*er; i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = Math.max(1, er*0.09);
+    ctx.beginPath(); ctx.moveTo(-er*0.55,-er*0.5); ctx.lineTo(er*0.1,-er*0.08); ctx.lineTo(-er*0.2, er*0.5); ctx.stroke();
+  } else if(kind === 'ghost'){
+    ctx.arc(0,0,er,Math.PI,0);
+    const seg = 6;
+    for(let i=1;i<=seg;i++){
+      const x = er - 2*er*(i/seg);
+      const y = er*0.85 + Math.sin(i*1.7 + t*4) * er*0.2;
+      ctx.lineTo(x,y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    ctx.beginPath(); ctx.arc(-er*0.28,-er*0.35,er*0.38,0,6.283); ctx.fill();
+  } else if(kind === 'boss'){
+    for(let i=0;i<6;i++){ const a = i*Math.PI/3;
+      const x = Math.cos(a)*er, y = Math.sin(a)*er; i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,90,60,.55)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath();
+    for(let i=0;i<3;i++){ const a = i*2.094 + 0.5;
+      ctx.lineTo(Math.cos(a)*er*0.55, Math.sin(a)*er*0.55); }
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.arc(0,0,er,0,6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.12)';
+    ctx.beginPath(); ctx.arc(-er*0.3,-er*0.3,er*0.42,0,6.283); ctx.fill();
+  }
+}
+
+/* 眼睛：局部坐标，瞳孔朝 +x（前方） */
+function enemyEyes(kind, er){
+  let ex = er*0.30, ey = er*0.40, rr = er*0.17;
+  if(kind === 'swarm'){ ex = er*0.52; ey = er*0.26; rr = er*0.12; }
+  if(kind === 'golem'){ ex = er*0.26; ey = er*0.34; rr = er*0.15; }
+  if(kind === 'ghost'){ ex = er*0.34; ey = er*0.34; rr = er*0.16; }
+  if(kind === 'boss'){ ex = er*0.30; ey = er*0.36; rr = er*0.14; }
+  if(kind === 'ghost'){
+    ctx.fillStyle = 'rgba(225,245,255,.95)';
+  } else {
+    ctx.fillStyle = 'rgba(0,0,0,.58)';
+  }
+  ctx.beginPath();
+  ctx.arc(ex,-ey,rr,0,6.283); ctx.arc(ex,ey,rr,0,6.283); ctx.fill();
+  if(kind === 'ghost' || kind === 'boss'){
+    ctx.fillStyle = kind === 'ghost' ? 'rgba(70,190,255,.95)' : 'rgba(255,215,92,.95)';
+    ctx.beginPath();
+    ctx.arc(ex + rr*0.45,-ey,rr*0.45,0,6.283);
+    ctx.arc(ex + rr*0.45, ey,rr*0.45,0,6.283); ctx.fill();
+  }
+}
+
 function draw(){
   ctx.fillStyle = '#08080a'; ctx.fillRect(0,0,W,H);
   const p = g.player;
@@ -286,22 +387,28 @@ function draw(){
   for(const e of g.enemies){
     // 出生缩放
     const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
-    const er = e.r * (0.4 + 0.6 * sp);
+    // 体型随机：同类怪也有大小差异（首次渲染时固定，避免抖动）
+    if (e._sc === undefined) e._sc = 0.88 + hash2(e.x|0, e.y|0) * 0.28;
+    const er = e.r * e._sc * (0.4 + 0.6 * sp);
+    const kind = enemyKind(e);
+    // 影子不随朝向旋转
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(e.x, e.y+er*0.8, er*0.95, er*0.4, 0, 0, 6.283); ctx.fill();
     // 未激活（待机）的怪画得更暗，表示还没发现玩家
     const idle = !e.aggro && !e.boss;
     ctx.globalAlpha = idle ? 0.55 : 1;
+    // 朝向：追击时朝玩家，游荡时朝游荡方向；平滑转身
+    const tgt = e.aggro ? Math.atan2(p.y - e.y, p.x - e.x) : (e.wanderA || 0);
+    e._fa = (e._fa === undefined) ? tgt : angLerp(e._fa, tgt, 0.18);
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e._fa);
     // 受击发光
     if (e.flash > 0) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; }
-    ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.color;
-    ctx.beginPath(); ctx.arc(e.x, e.y, er, 0, 6.283); ctx.fill();
+    enemyShape(kind, er, e.flash, g.time, e);
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,255,255,.12)';
-    ctx.beginPath(); ctx.arc(e.x-er*0.3, e.y-er*0.3, er*0.42, 0, 6.283); ctx.fill();
-    // 眼睛
-    ctx.fillStyle = 'rgba(0,0,0,.55)';
-    ctx.beginPath(); ctx.arc(e.x-er*0.32, e.y-er*0.1, er*0.16, 0, 6.283); ctx.arc(e.x+er*0.32, e.y-er*0.1, er*0.16, 0, 6.283); ctx.fill();
+    enemyEyes(kind, er);
+    ctx.restore();
     ctx.globalAlpha = 1;
     if (e.r >= 10) {
       const w = er*2;
@@ -335,15 +442,6 @@ function draw(){
   ctx.save(); ctx.translate(p.x, p.y);
   ctx.fillStyle = 'rgba(0,0,0,.4)';
   ctx.beginPath(); ctx.ellipse(0, p.r*0.8, p.r*0.95, p.r*0.4, 0, 0, 6.283); ctx.fill();
-  const sc = 1 + p.atkAnim*0.9; ctx.scale(sc, sc);
-  ctx.shadowColor = '#4a9eff'; ctx.shadowBlur = 18;
-  ctx.fillStyle = p.flash > 0 ? '#ff8080' : '#5ab0ff';
-  ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = 'rgba(255,255,255,.25)';
-  ctx.beginPath(); ctx.arc(-p.r*0.3, -p.r*0.32, p.r*0.42, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#0a1420';
-  ctx.beginPath(); ctx.arc(-4,-2,2.4,0,6.283); ctx.arc(4,-2,2.4,0,6.283); ctx.fill();
   ctx.strokeStyle = 'rgba(90,176,255,.08)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(0,0,p.range,0,6.283); ctx.stroke();
   // 攻击形态指示：只有拿到「横扫」或「回旋斩」才显示
@@ -370,6 +468,34 @@ function draw(){
     ctx.strokeStyle = 'rgba(120,200,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.globalAlpha = 1;
   }
+
+  // 身体：随朝向旋转，护目尖角和眼睛朝移动方向
+  const sc = 1 + p.atkAnim*0.9;
+  ctx.save();
+  ctx.rotate(p.face);
+  ctx.scale(sc, sc);
+  ctx.shadowColor = '#4a9eff'; ctx.shadowBlur = 18;
+  ctx.fillStyle = p.flash > 0 ? '#ff8080' : '#5ab0ff';
+  ctx.beginPath(); ctx.arc(0,0,p.r,0,6.283); ctx.fill();
+  ctx.shadowBlur = 0;
+  // 前方朝向尖角（护目/头盔）
+  ctx.fillStyle = 'rgba(220,240,255,.9)';
+  ctx.beginPath();
+  ctx.moveTo(p.r*1.02,0); ctx.lineTo(p.r*0.42,-p.r*0.34); ctx.lineTo(p.r*0.42,p.r*0.34);
+  ctx.closePath(); ctx.fill();
+  // 高光
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
+  ctx.beginPath(); ctx.arc(-p.r*0.3, -p.r*0.34, p.r*0.4, 0, 6.283); ctx.fill();
+  // 眼睛（瞳孔朝前）
+  ctx.fillStyle = '#0a1420';
+  ctx.beginPath();
+  ctx.arc(p.r*0.22, -p.r*0.34, p.r*0.17, 0, 6.283);
+  ctx.arc(p.r*0.22,  p.r*0.34, p.r*0.17, 0, 6.283); ctx.fill();
+  ctx.fillStyle = 'rgba(150,215,255,.95)';
+  ctx.beginPath();
+  ctx.arc(p.r*0.31, -p.r*0.34, p.r*0.07, 0, 6.283);
+  ctx.arc(p.r*0.31,  p.r*0.34, p.r*0.07, 0, 6.283); ctx.fill();
+  ctx.restore();
   ctx.restore();
 
   // 特效
@@ -448,9 +574,9 @@ function draw(){
     ctx.save();
     ctx.fillStyle = 'rgba(255,255,255,.28)';
     ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('左半屏拖动 = 移动', W * 0.28, H - 150);
+    ctx.fillText('自动找怪 · 左半屏拖动可手动走位', W * 0.28, H - 150);
     ctx.fillStyle = 'rgba(255,255,255,.16)';
-    ctx.fillText('怪物待机中，走近才会攻击你', W * 0.28, H - 132);
+    ctx.fillText('怪物待机中，走近才会激活', W * 0.28, H - 132);
     ctx.restore();
   }
 }

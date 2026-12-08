@@ -284,7 +284,7 @@ function draw(){
   // 敌人
   for(const e of g.enemies){
     // 出生缩放
-    const sp = e.spawn > 0 ? (1 - e.spawn / 0.25) : 1;
+    const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
     const er = e.r * (0.4 + 0.6 * sp);
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(e.x, e.y+er*0.8, er*0.95, er*0.4, 0, 0, 6.283); ctx.fill();

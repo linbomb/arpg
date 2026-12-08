@@ -45,13 +45,20 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 .bd{font-size:9.5px;padding:2px 7px;border-radius:9px;background:rgba(14,14,18,.85);border:1px solid #24242c;color:#6a6a76;white-space:nowrap}
 .bd.on{color:#0a0a0c;font-weight:700}
 #gear{position:absolute;bottom:0;left:0;right:0;padding:6px 8px 12px;display:flex;gap:5px;justify-content:center;align-items:flex-end}
+#skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:80px;display:flex;gap:6px;z-index:6}
+.sk{position:relative;width:44px;height:44px;border-radius:9px;background:rgba(16,17,24,.88);border:1.5px solid #262a36;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.sk .skn{position:absolute;left:0;right:0;bottom:3px;font-size:8.5px;color:#6a7080;line-height:1;text-align:center;letter-spacing:.5px;z-index:2}
+.sk.rd{border-color:#4a9eff;box-shadow:0 0 9px rgba(74,158,255,.5),inset 0 0 8px rgba(74,158,255,.18)}
+.sk.rd .skn{color:#d8ecff;font-weight:700}
+.sk .skc{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(6,7,12,.66);overflow:hidden;pointer-events:none;z-index:1}
+.sk .skt{position:absolute;left:0;right:0;top:12px;text-align:center;font-size:13px;color:#c8d0e0;font-weight:700;z-index:3;pointer-events:none;text-shadow:0 1px 3px #000}
 .slot{width:50px;height:50px;border-radius:8px;background:#101016;border:1px solid #26262e;display:flex;align-items:center;justify-content:center;font-size:9px;color:#4a4a54;text-align:center;line-height:1.15;overflow:hidden;position:relative}
 .slot.on{border-color:#3d5a8a;background:#141a24}
 .slot .nm{position:relative;z-index:1;padding:2px;font-size:8.5px}
 .slot .cnt{position:absolute;top:1px;right:2px;font-size:8px;color:#ffd75c;font-weight:700;z-index:2}
 #bagbtn{position:absolute;right:8px;bottom:70px;padding:7px 11px;border-radius:9px;background:#161a24;border:1px solid #3d5a8a;color:#bcd8ff;font-size:11px;z-index:5}
 #bagbtn b{color:#ffd75c}
-#log{position:absolute;bottom:76px;left:0;right:0;padding:0 12px;font-size:10.5px;color:#8a8a96;text-align:center;pointer-events:none;line-height:1.55}
+#log{position:absolute;bottom:132px;left:0;right:0;padding:0 12px;font-size:10.5px;color:#8a8a96;text-align:center;pointer-events:none;line-height:1.55}
 #log div{animation:fadeup 2.4s forwards}
 @keyframes fadeup{0%{opacity:0;transform:translateY(6px)}12%{opacity:1;transform:none}72%{opacity:1}100%{opacity:0}}
 #overlay{position:absolute;inset:0;background:rgba(6,6,9,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:22px;z-index:20}
@@ -115,6 +122,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div class="cbody" id="charBody"></div>
 </div>
 <div id="log"></div>
+<div id="skillbar"></div>
 <div id="gear"></div>
 <div id="panel">
   <div class="ph"><span class="t" id="ptitle">装备</span><span class="g" id="gold2">0 金币</span><button id="bagclose">关闭</button></div>
@@ -737,6 +745,34 @@ function updateHud(){
   }
   if(lastLogLen > g.log.length) lastLogLen = g.log.length;
   renderGear();
+  renderSkillbar();
+}
+
+let skKey = '', skNodes = [];
+function renderSkillbar(){
+  const w = g.gear.weapon;
+  const list = (w && DATA.WEAPON_SKILL[w.base]) || DATA.WEAPON_SKILL['短剑'];
+  const key = list.map(k => k.id).join(',');
+  const el = document.getElementById('skillbar');
+  if (key !== skKey) {
+    skKey = key;
+    el.innerHTML = list.map((k, i) => `<div class="sk" id="sk${i}"><span class="skc"></span><span class="skt"></span><span class="skn">${k.name}</span></div>`).join('');
+    skNodes = list.map((k, i) => document.getElementById('sk' + i));
+  }
+  const cd = g.player.skCd || {};
+  for (let i = 0; i < list.length; i++) {
+    const k = list[i], node = skNodes[i];
+    if (!node) continue;
+    const left = Math.max(0, (cd[k.id] || 0) - g.time);
+    const ready = left <= 0;
+    if (node.classList.contains('rd') !== ready) node.classList.toggle('rd', ready);
+    const c = node.querySelector('.skc'), t = node.querySelector('.skt');
+    if (ready) { c.style.height = '0%'; t.textContent = ''; }
+    else {
+      c.style.height = Math.min(100, left / k.cd * 100).toFixed(0) + '%';
+      t.textContent = left >= 1 ? Math.ceil(left) : left.toFixed(1);
+    }
+  }
 }
 
 function renderGear(){

@@ -535,7 +535,7 @@
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName, curse,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
-      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.28 : 1)) },
+      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.18 : 1)) },
       affixes
     };
   }
@@ -1518,7 +1518,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, WEAPON_SKILL },
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
     applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,

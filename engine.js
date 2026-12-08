@@ -22,15 +22,15 @@
     };
   }
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const dist = (a, b) => { const dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); };
 
   /* ============================================================
      数据层
      ============================================================ */
   const RARITY = [
     { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0,    mechChance: 0.00 },
-    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.45 },
-    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.75 },
+    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.62 },
+    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.92 },
     { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60, mechChance: 1.00 }
   ];
 
@@ -202,16 +202,16 @@
   const SETS = [
     { id: 'blood', name: '血族', color: '#e05a5a',
       pieces: { weapon: '血族之牙', armor: '血族胸甲', ring: '血族指环', boots: '血族战靴' },
-      b2: '攻击 +22%', b4: '击杀回复 9% 生命，攻速 +55%' },
+      b2: '攻击 +22%', b4: '3件：击杀回复 9% 生命，攻速 +55%' },
     { id: 'shadow', name: '暗影', color: '#8a7ad0',
       pieces: { weapon: '暗影匕首', armor: '暗影斗篷', ring: '暗影指环', boots: '暗影之靴' },
-      b2: '暴击率 +18%', b4: '暴击伤害 +130%，暴击溅射' },
+      b2: '暴击率 +18%', b4: '3件：暴击伤害 +130%，暴击溅射' },
     { id: 'stone', name: '磐石', color: '#8a9aa8',
       pieces: { weapon: '磐石之锤', armor: '磐石重甲', ring: '磐石指环', boots: '磐石战靴' },
-      b2: '最大生命 +35%', b4: '减伤 +38%，受伤反弹 70%' },
+      b2: '最大生命 +35%', b4: '3件：减伤 +38%，受伤反弹 70%' },
     { id: 'storm', name: '风暴', color: '#5cc8e0',
       pieces: { weapon: '风暴之矛', armor: '风暴战衣', ring: '风暴指环', boots: '风暴之靴' },
-      b2: '移速 +18%，攻速 +18%', b4: '攻击范围 +65%，命中额外弹射' }
+      b2: '移速 +18%，攻速 +18%', b4: '3件：攻击范围 +65%，命中额外弹射' }
   ];
 
   /* ---- 传说独特特效（暗金风格）---- */
@@ -305,14 +305,14 @@
         if (!next || nd > 260) break;
         hit.add(next);
         dealDamage(g, next, dmg * ctx.power);
-        g.fx.push({ t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
+        pushFx(g, { t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
         // 雷链：引爆落点附近地雷
         if (g.syn.has('mineChain')) {
           for (let mi = g.mines.length - 1; mi >= 0; mi--) {
             const m = g.mines[mi];
             if (dist(m, next) <= 55) {
               for (const e2 of g.enemies.slice()) if (e2 && e2.hp > 0 && dist(e2, m) <= 60) dealDamage(g, e2, m.dmg);
-              g.fx.push({ t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+              pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
               g.mines.splice(mi, 1);
             }
           }
@@ -358,7 +358,7 @@
         if (!e || e.hp <= 0 || e === ctx.target) continue;
         if (dist(e, ctx.target) <= R) dealDamage(g, e, ctx.dmg * 0.5 * ctx.power);
       }
-      g.fx.push({ t: 'ring', x: ctx.target.x, y: ctx.target.y, color: '#ffa040', life: 0.3, max: 0.3, r: R });
+      pushFx(g, { t: 'ring', x: ctx.target.x, y: ctx.target.y, color: '#ffa040', life: 0.3, max: 0.3, r: R });
     },
     shield(g, ctx) {
       const r = g.res;
@@ -374,7 +374,7 @@
         for (const e of g.enemies.slice()) {
           if (e && e.hp > 0 && dist(e, g.player) <= g.player.range + 40) dealDamage(g, e, dmg * 0.5);
         }
-        g.fx.push({ t: 'ring', x: g.player.x, y: g.player.y, color: '#ffd75c', life: 0.35, max: 0.35, r: 90 });
+        pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#ffd75c', life: 0.35, max: 0.35, r: 90 });
         r.combo = 0;
       }
     },
@@ -401,7 +401,7 @@
       for (const e of g.enemies.slice()) {
         if (e && e.hp > 0 && e !== ctx.target && dist(e, g.player) <= R) { dealDamage(g, e, ctx.dmg * 0.8 * mult * ctx.power); hits++; }
       }
-      g.fx.push({ t: 'ring', x: g.player.x, y: g.player.y, color: '#cfe8ff', life: 0.25, max: 0.25, r: R });
+      pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#cfe8ff', life: 0.25, max: 0.25, r: R });
       // 旋风斩：每命中 +1 连击
       if (g.syn.has('whirlCombo') && g.res.comboMax > 0) {
         for (let i = 0; i < hits; i++) EXEC.combo(g, { power: ctx.power, dmg: ctx.dmg, bonus: 0 });
@@ -470,9 +470,10 @@
     if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
     // 套装件：已有套装时 55% 补缺部位；否则 18% 新开一套
     let setId = null, setName = null, slotOverride = null;
-    if (!unique && rng() < 0.55) {
+    // 套装件至少稀有品质
+    if (!unique && ri >= 1 && rng() < 0.55) {
       const bias = g ? biasSetPiece(g, rng, forceSlot || null) : null;
-      if (bias) { setId = bias.setId; setName = bias.name; slotOverride = bias.slot; }
+      if (bias) { setId = bias.setId; setName = bias.name; slotOverride = bias.slot; if (ri < 2) ri = 2; }
       else if (rng() < 0.32) {
         const st = SETS[Math.floor(rng() * SETS.length)];
         if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
@@ -488,7 +489,7 @@
       mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
-      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.2 : 1)) },
+      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1)) },
       affixes
     };
   }
@@ -596,11 +597,11 @@
     for (const st of SETS) {
       const n = sc[st.id] || 0;
       if (n < 2) continue;
-      g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 4 ? st.b4 : null });
-      if (st.id === 'blood') { atk *= 1.22; if (n >= 4) { aspeed += 55; g._setLifesteal = 0.09; } }
-      if (st.id === 'shadow') { crit += 18; if (n >= 4) { critdmg += 130; g._setCritSplash = true; } }
-      if (st.id === 'stone') { hp *= 1.35; if (n >= 4) { dr += 38; g._setThorns = 0.7; } }
-      if (st.id === 'storm') { speed *= 1.18; aspeed += 18; if (n >= 4) { range *= 1.65; g._setBounce = true; } }
+      g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 3 ? st.b4 : null });
+      if (st.id === 'blood') { atk *= 1.22; if (n >= 3) { aspeed += 55; g._setLifesteal = 0.09; } }
+      if (st.id === 'shadow') { crit += 18; if (n >= 3) { critdmg += 130; g._setCritSplash = true; } }
+      if (st.id === 'stone') { hp *= 1.35; if (n >= 3) { dr += 38; g._setThorns = 0.7; } }
+      if (st.id === 'storm') { speed *= 1.18; aspeed += 18; if (n >= 3) { range *= 1.65; g._setBounce = true; } }
     }
     if (g.swiftT > 0) aspeed += 100;
     if (hasUnique(g, 'greed')) { hp *= 0.85; }
@@ -674,13 +675,13 @@
       for (const e2 of g.enemies.slice()) {
         if (e2 && e2.hp > 0 && e2 !== e && dist(e2, e) <= 70) dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true });
       }
-      g.fx.push({ t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
+      pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
     }
     e.hp -= dmg; e.flash = 0.14;
     // 击退
     const p = g.player;
     const dx = e.x - p.x, dy = e.y - p.y;
-    const dl = Math.hypot(dx, dy) || 1;
+    const dl = Math.sqrt(dx * dx + dy * dy) || 1;
     const kb = Math.min(14, 3 + dmg * 0.08) * (crit ? 1.6 : 1);
     e.kx = (e.kx || 0) + dx / dl * kb;
     e.ky = (e.ky || 0) + dy / dl * kb;
@@ -692,11 +693,11 @@
     for (let i = 0; i < nSp; i++) {
       const a = Math.atan2(dy, dx) + (g.rng() - 0.5) * 1.6;
       const sp = 90 + g.rng() * 130;
-      g.fx.push({ t: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      pushFx(g, { t: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         color: crit ? '#ffd75c' : '#ff6a5a', life: 0.34, max: 0.34, r: 1.6 + g.rng() * 1.6 });
     }
     if (!opts || !opts.silent) {
-      g.fx.push({ t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(dmg),
+      pushFx(g, { t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(dmg),
         color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
     }
     if (e.hp <= 0) killEnemy(g, e);
@@ -710,19 +711,19 @@
     // 碎裂粒子
     for (let i = 0; i < 8; i++) {
       const a = g.rng() * 6.283, sp = 60 + g.rng() * 190;
-      g.fx.push({ t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      pushFx(g, { t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
         color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5 });
     }
-    g.fx.push({ t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
+    pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
     g.gold += Math.round((TUNE.goldPerKill + Math.floor(g.rng() * TUNE.goldVar) + Math.floor(g.depth / 6)) * (g.up.goldMult || 1));
-    g.fx.push({ t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
+    pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
     // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
     if (e.boss) {
       g.gold += Math.round((40 + g.depth * 8) * (g.up.goldMult || 1));
-      g.fx.push({ t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
+      pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
     }
     const dropN = e.boss ? 3 : (g.rng() < TUNE.dropChance ? 1 : 0);
     for (let di = 0; di < dropN; di++) {
@@ -731,7 +732,7 @@
       if (g.drops.length >= TUNE.maxDrops) g.drops.shift();
       const ox = e.boss ? (g.rng() - 0.5) * 46 : 0, oy = e.boss ? (g.rng() - 0.5) * 46 : 0;
       g.drops.push({ x: e.x + ox, y: e.y + oy, item: it, life: TUNE.dropLife, bob: g.rng() * 6.28 });
-      g.fx.push({ t: 'text', x: e.x + ox, y: e.y - e.r - 6 + oy, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
+      pushFx(g, { t: 'text', x: e.x + ox, y: e.y - e.r - 6 + oy, txt: it.base, color: it.color, life: 1.0, max: 1.0 });
     }
     // 套装：血族 4 件击杀回血
     if (g._setLifesteal) {
@@ -761,6 +762,9 @@
       fn(g, { target, dmg: baseDmg, power: it.power * bond, crit: !!crit, bonus: 0 });
     }
   }
+
+  // 无头模拟时可关闭特效（不影响随机序列与数值）
+  function pushFx(g, o) { if (g && g.noFx) return; g.fx.push(o); }
 
   function addLog(g, t) { g.log.push(t); if (g.log.length > 30) g.log.shift(); }
 
@@ -797,7 +801,7 @@
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
       enemies: [], drops: [], mines: [], summons: [], fx: [],
       spawnTimer: 0.4, tickTimer: 0,
-      paused: false, stageReady: false, pendingUpgrade: null, bossActive: false,
+      paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       over: false, win: false,
       bonds: [], mechCounts: {}, log: []
     };
@@ -963,7 +967,7 @@
         }
         sweep.push({ e, mult });
       }
-      g.fx.push({ t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
       for (const h of sweep) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
@@ -1008,7 +1012,7 @@
           for (const e2 of g.enemies.slice()) {
             if (e2 && e2.hp > 0 && dist(e2, m) < 60) dealDamage(g, e2, m.dmg);
           }
-          g.fx.push({ t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+          pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
           g.mines.splice(i, 1);
           // 地雷觉醒：连锁引爆附近地雷
           if (g.awake === 'mine') {
@@ -1016,7 +1020,7 @@
               const m2 = g.mines[mi];
               if (dist(m2, m) <= 90) {
                 for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) <= 60) dealDamage(g, e3, m2.dmg);
-                g.fx.push({ t: 'ring', x: m2.x, y: m2.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+                pushFx(g, { t: 'ring', x: m2.x, y: m2.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
                 g.mines.splice(mi, 1);
               }
             }
@@ -1034,7 +1038,7 @@
         // 自爆仆从
         if (g.syn && g.syn.has('summonBomb')) {
           for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, s) <= 65) dealDamage(g, e, s.dmg * 2);
-          g.fx.push({ t: 'ring', x: s.x, y: s.y, color: '#b9a0f0', life: 0.3, max: 0.3, r: 65 });
+          pushFx(g, { t: 'ring', x: s.x, y: s.y, color: '#b9a0f0', life: 0.3, max: 0.3, r: 65 });
         }
         g.summons.splice(i, 1); continue;
       }
@@ -1087,7 +1091,7 @@
       p.hp -= p.maxHp * 0.02 * dt;
       if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
       if (g.fx.length < 200 && Math.random() < 0.15) {
-        g.fx.push({ t: 'text', x: p.x + (Math.random()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
+        pushFx(g, { t: 'text', x: p.x + (Math.random()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
       }
     }
 
@@ -1110,7 +1114,7 @@
       g.pool[it.slot].push(it);
       addLog(g, it.mech ? `${it.base}·${MECHANICS[it.mech].name}` : `${it.base}`);
     }
-    g.fx.push({ t: 'ring', x: d.x, y: d.y, color: it.color, life: 0.3, max: 0.3, r: 18 });
+    pushFx(g, { t: 'ring', x: d.x, y: d.y, color: it.color, life: 0.3, max: 0.3, r: 18 });
   }
 
   function nearestEnemy(g) {
@@ -1130,8 +1134,8 @@
     if (hasUnique(g, 'guardian') && !g.guardUsed && p.hp - dmg <= 0) {
       g.guardUsed = true;
       p.hp = 1;
-      g.fx.push({ t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
-      g.fx.push({ t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1 });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1 });
       return 0;
     }
     // 减伤
@@ -1140,17 +1144,17 @@
     if (r.shield > 0) {
       const absorb = Math.min(r.shield, dmg);
       r.shield -= absorb; dmg -= absorb;
-      g.fx.push({ t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + absorb, color: '#8ab4ff', life: 0.7, max: 0.7 });
+      pushFx(g, { t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + absorb, color: '#8ab4ff', life: 0.7, max: 0.7 });
       // 盾爆：护盾被打破时炸一圈
       if (r.shield <= 0 && g.syn && g.syn.has('shieldBomb')) {
         const bombMult = g.up.master === 'guardian' ? 7.5 : 3;
         for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 85) dealDamage(g, e, absorb * bombMult);
-        g.fx.push({ t: 'ring', x: p.x, y: p.y, color: '#8ab4ff', life: 0.35, max: 0.35, r: 85 });
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#8ab4ff', life: 0.35, max: 0.35, r: 85 });
       }
     }
     if (dmg > 0) {
       p.hp -= dmg; p.flash = 0.16;
-      g.fx.push({ t: 'text', x: p.x, y: p.y - 22, txt: '-' + dmg, color: '#ff6b6b', life: 0.8, max: 0.8 });
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 22, txt: '-' + dmg, color: '#ff6b6b', life: 0.8, max: 0.8 });
       // 反伤：对攻击者周围造成伤害
       if (r.thorns > 0) {
         for (const e of g.enemies.slice()) {

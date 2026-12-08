@@ -116,32 +116,19 @@ function manageSet(g) {
   for (const sl of E.SLOTS) { const it = g.gear[sl]; if (it && it.setId) cnt[it.setId] = (cnt[it.setId] || 0) + 1; }
   let target = null, mx = 0;
   for (const k in cnt) if (cnt[k] > mx) { mx = cnt[k]; target = k; }
-  // 还没开始凑：先从池子里捡一件套装件穿上
-  if (!target) {
-    for (const sl of E.SLOTS) {
-      const arr = g.pool[sl] || [];
-      const idx = arr.findIndex(x => x.setId);
-      if (idx >= 0) { E.equip(g, sl, idx); target = arr[idx].setId; break; }
-    }
-  }
   for (const slot of E.SLOTS) {
     const arr = g.pool[slot];
     if (!arr || !arr.length) continue;
     const cur = g.gear[slot];
-    const curIsSet = !!(cur && target && cur.setId === target);
     let best = -1, bestS = -1e9;
     for (let i = 0; i < arr.length; i++) {
       const it = arr[i];
       let sc = E.itemScore(it);
-      if (target && it.setId === target) sc += (g.depth >= 4 ? 26 : 12);
+      if (target && it.setId === target) sc += 18;
       if (sc > bestS) { bestS = sc; best = i; }
     }
     let curS = cur ? E.itemScore(cur) : -1e9;
-    if (curIsSet) curS += (g.depth >= 4 ? 26 : 12);
-    // 已成型（4件）才锁定；否则属性差距大时允许换掉
-    const setN = cnt[target] || 0;
-    if (curIsSet && setN >= 4) continue;
-    if (curIsSet && !(arr[best] && bestS > curS + 8)) continue;
+    if (target && cur && cur.setId === target) curS += 18;
     if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
   }
   cleanup(g);
@@ -188,6 +175,7 @@ function stageSmart(g) {
 /* ---------- 单局 ---------- */
 function runOne(seed, mode) {
   const g = E.newGame(seed);
+  g.noFx = true;   // 模拟不需要特效，显著提速
   const smart = mode !== 'dumb';
   if (mode === 'smart') {
     g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;
@@ -195,8 +183,6 @@ function runOne(seed, mode) {
   let tick = 0;
   while (!g.over && tick < 400000) {
     E.step(g, 0.1); tick++;
-    if (g.pendingUpgrade) E.applyUpgrade(g, smart ? pickUpgradeSmart(g) : pickUpgradeDumb(g));
-    if (g.stageReady) smart ? stageSmart(g) : E.nextStage(g);
     if (smart && tick % 20 === 0) {
       if (mode === 'power') managePower(g);
       else if (mode === 'set') manageSet(g);
@@ -211,7 +197,7 @@ function runOne(seed, mode) {
     syn: g.syn ? g.syn.size : 0, awake: g.awake || null,
     style: g.style || null, master: g.up.master || null,
     maxSet: g.sets && g.sets.length ? Math.max(...g.sets.map(x => x.n)) : 0,
-    set4: !!(g.sets && g.sets.some(x => x.n >= 4)),
+    set4: !!(g.sets && g.sets.some(x => x.n >= 3)),
     set2: !!(g.sets && g.sets.some(x => x.n >= 2)),
     plan: g._planStyle || null,
     dmg: Math.round(g.stats ? g.stats.dmg : 0)

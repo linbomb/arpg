@@ -230,6 +230,25 @@ function summarize(rs, n, label) {
     console.log(`   ${String(d).padStart(2)}层 ${String(hist[d]).padStart(3)} ${bar}`);
   }
 
+  // 逐层死亡率（该层死亡数 / 到达该层数）
+  const reach = {}, dieAt = {};
+  for (const r of rs) {
+    for (let k = 1; k <= r.depth; k++) reach[k] = (reach[k] || 0) + 1;
+    if (!r.win) dieAt[r.depth] = (dieAt[r.depth] || 0) + 1;
+  }
+  const dieLayers = Object.keys(dieAt).map(Number);
+  if (dieLayers.length) {
+    const top = dieLayers
+      .map(d => ({ d, n: dieAt[d], r: dieAt[d] / (reach[d] || 1) }))
+      .sort((a, b) => b.r - a.r)
+      .slice(0, 12)
+      .sort((a, b) => a.d - b.d);
+    console.log('  逐层死亡率（死亡/到达，取最高的 12 层）：');
+    for (const x of top) {
+      console.log(`   ${String(x.d).padStart(2)}层 ${String(x.n).padStart(3)}/${String(reach[x.d]).padStart(3)}  ${(x.r * 100).toFixed(0)}%`);
+    }
+  }
+
   // 时长分位
   const ts = rs.map(r => r.time).sort((a, b) => a - b);
   const q = p => ts[Math.min(ts.length - 1, Math.floor(ts.length * p))];
@@ -272,7 +291,31 @@ function summarize(rs, n, label) {
     }
   }
 
-  return { winRate: wins / n, avgDepth: +avgD, avgTime: avgT };
+  const perStyle = {};
+  for (const k in byPlan) {
+    const arr = byPlan[k];
+    perStyle[k] = {
+      win: arr.filter(r => r.win).length / arr.length,
+      formed: arr.filter(r => r.style === k).length / arr.length,
+      depth: arr.reduce((a, r) => a + r.depth, 0) / arr.length
+    };
+  }
+
+  return {
+    label,
+    winRate: wins / n,
+    avgDepth: +avgD,
+    avgTime: avgT,
+    avgLevel: +avgLv,
+    synAvg: +synAvg,
+    awakeRate: awakeN / n,
+    styleRate: styleN / n,
+    masterRate: masterN / n,
+    set4Rate: rs.filter(r => r.set4).length / n,
+    set2Rate: rs.filter(r => r.set2).length / n,
+    perStyle,
+    death: { die: dieAt, reach }
+  };
 }
 
 /* ---------- 主 ---------- */
@@ -285,7 +328,10 @@ const MODES = [
 ];
 
 function main() {
-  const N = +(process.argv[2] || 60);
+  const args = process.argv.slice(2);
+  const N = +(args.find(a => /^\d+$/.test(a)) || 60);
+  const bi = args.indexOf('--baseline');
+  const baselineMode = bi >= 0 ? (args[bi + 1] || 'check') : null;
   console.log(`模拟 ${N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
 
   const res = {};
@@ -302,6 +348,9 @@ function main() {
     console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
   }
   console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+
+  if (baselineMode === 'save') require('./baseline.js').save(res, N);
+  else if (baselineMode === 'check') require('./baseline.js').check(res, N);
 }
 
 if (require.main === module) main();

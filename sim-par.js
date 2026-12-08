@@ -21,7 +21,10 @@ if (!isMainThread) {
   const { MODES, summarize } = require('./sim.js');
   const T = require('./engine.js').DATA.TUNE;
 
-  const N = +(process.argv[2] || 60);
+  const N = +(process.argv.slice(2).find(a => /^\d+$/.test(a)) || 60);
+  const args = process.argv.slice(2);
+  const bi = args.indexOf('--baseline');
+  const baselineMode = bi >= 0 ? (args[bi + 1] || 'check') : null;
   const JOBS = Math.max(1, +(process.env.SIM_JOBS || os.cpus().length));
 
   // 分片：每个模式切 ~10 片，动态调度，天然负载均衡
@@ -51,6 +54,8 @@ if (!isMainThread) {
       console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
     }
     console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    if (baselineMode === 'save') require('./baseline.js').save(res, N);
+    else if (baselineMode === 'check') require('./baseline.js').check(res, N);
   }
 
   let doneWorkers = 0;

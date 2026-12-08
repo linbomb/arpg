@@ -951,6 +951,35 @@
   }
 
   /* 触发所有匹配的机制 */
+  // 触发条件决定机制表现：高频触发单次弱、低频触发单次强
+  const TRIG_MOD = {
+    onHit:  1.15,   // 每次攻击都触发，单次低
+    onCrit: 1.30,   // 依赖暴击率，中等
+    onKill: 0.90,   // 清怪时大量触发
+    onHurt: 1.85,   // 挨打才触发，单次高
+    onTick: 1.00    // 每 3 秒稳定触发
+  };
+  // 同类机制互相稀释：堆同类型收益递减
+  const MECH_CLASS = {
+    split: 'aoe', explode: 'aoe', whirl: 'aoe',
+    pierce: 'single', chain: 'single',
+    summon: 'pet', mine: 'pet',
+    lifesteal: 'sustain', shield: 'sustain',
+    combo: 'haste'
+  };
+
+  function mechClassPenalty(g, mech) {
+    const cls = MECH_CLASS[mech];
+    if (!cls) return 1;
+    let n = 0;
+    for (const s of SLOTS) {
+      const it = g.gear[s];
+      if (it && it.mech && MECH_CLASS[it.mech] === cls) n++;
+    }
+    // 第 2 个起每个 -18%，最多 -45%
+    return n <= 1 ? 1 : Math.max(0.55, 1 - (n - 1) * 0.18);
+  }
+
   function triggerMechs(g, trigger, target, baseDmg, crit) {
     const counts = g.mechCounts || {};
     for (const s of SLOTS) {
@@ -959,7 +988,9 @@
       const fn = EXEC[it.mech];
       if (!fn) continue;
       const bond = bondMult(g.gear, it.mech);
-      fn(g, { target, dmg: baseDmg, power: it.power * bond, crit: !!crit, bonus: 0 });
+      const tm = TRIG_MOD[trigger] || 1;
+      const cp = mechClassPenalty(g, it.mech);
+      fn(g, { target, dmg: baseDmg * tm * cp, power: it.power * bond * cp, crit: !!crit, bonus: 0 });
     }
   }
 
@@ -1518,7 +1549,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, WEAPON_SKILL },
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
     applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,

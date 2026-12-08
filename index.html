@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090105"></script>
+<script src="engine.js?v=202612090109"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -853,7 +853,7 @@ function renderSlot(){
         <div class="n" style="color:${MCOL(it.mech)}">${M.icon}${M.name} <span style="font-size:9.5px;opacity:.8;color:${it.color}">${it.icon || ''} ${it.name}</span>${it.unique?`<span class="q" style="color:#ff9a5c;border-color:#ff9a5c66">${it.uname}</span>`:''}${it.setId?`<span class="q" style="color:#5ce08a;border-color:#5ce08a66">套装</span>`:''}${it.curse?`<span class="q" style="color:#e05a5a;border-color:#e05a5a66">诅咒</span>`:''}<span class="q" style="color:${it.color};border-color:${it.color}66">${it.rname}</span></div>
         ${it.unique?`<div class="s" style="color:#ffb07a">◆ ${(DATA.UNIQUES||[]).find(x=>x.id===it.unique)?.desc||''}</div>`:''}
         ${it.curse?`<div class="s" style="color:#e07a7a">⚠ ${(DATA.CURSES||[]).find(x=>x.id===it.curse)?.desc||''}</div>`:''}
-        ${it.mech?`<div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发</div>`:''}
+        ${it.mech?`<div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发 <span style="color:${(DATA.TRIG_MOD||{})[it.trigger]>=1.2?'#5ce08a':(DATA.TRIG_MOD||{})[it.trigger]<=0.95?'#e08a5a':'#8a8a96'}">×${((DATA.TRIG_MOD||{})[it.trigger]||1).toFixed(2)}</span></div>`:''}
         <div class="s">${statText(it.main)}</div>${sc}${df}</div>`;
     }).join('');
   }

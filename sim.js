@@ -139,7 +139,7 @@ function manageRandEquip(g) {
   for (const slot of E.SLOTS) {
     const arr = g.pool[slot];
     if (!arr || !arr.length) continue;
-    if (g.rng() < 0.4) E.equip(g, slot, Math.floor(g.rng() * arr.length));
+    if (g.rng() < 0.18) E.equip(g, slot, Math.floor(g.rng() * arr.length));
   }
   // 偶尔会随手合成一下（不系统）
   if (g.rng() < 0.25) cleanup(g);

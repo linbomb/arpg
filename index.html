@@ -127,7 +127,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="actbar"></div>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090046"></script>
+<script src="engine.js?v=202612090057"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -988,7 +988,12 @@ function renderChar(){
     if (!it) h += `<div class="kv"><span>${DATA.SLOT_NAME[sl]}</span><b style="color:#4a4a56">空</b></div>`;
     else {
       const M = MECH(it.mech);
-      h += `<div class="kv"><span style="color:${it.color}">${it.icon || ''} ${it.name}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
+      let extra = '';
+      if (sl === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base]) {
+        const sk = DATA.WEAPON_SKILL[it.base];
+        extra = ` <span style="color:#8ab4ff;font-size:10px">[${sk.name}]</span>`;
+      }
+      h += `<div class="kv"><span style="color:${it.color}">${it.icon || ''} ${it.name}${extra}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
     }
   }
   h += `</div>`;

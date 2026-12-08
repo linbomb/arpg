@@ -234,6 +234,22 @@
     { id: 'ghost',  name: '幽魂', hp: 24, atk: 6, speed: 64, r: 12, color: '#4a6a7a', xp: 3 }
   ];
 
+
+  /* ---- 武器基础技能（被动，随攻击触发） ----
+     短剑：突进（位移） / 战斧：震地（范围） / 匕首：致命（高伤害） / 长枪：贯穿（直线多目标）
+     新增武器只需加一条配置；特殊逻辑在 applyWeaponSkill 里按 id 分派。 */
+  const WEAPON_SKILL = {
+    '短剑': { id: 'dash',   name: '突进', cd: 0.9, dist: 22 },
+    '战斧': { id: 'quake',  name: '震地', radius: 48, mult: 0.42, knock: 9 },
+    '匕首': { id: 'lethal', name: '致命', crit: 12, critdmg: 40 },
+    '长枪': { id: 'pierce', name: '贯穿', len: 175, width: 36, mult: 0.65 }
+  };
+  const WEAPON_DEFAULT = '短剑';
+  function weaponSkill(g) {
+    const w = g.gear && g.gear.weapon;
+    return WEAPON_SKILL[(w && w.base) || WEAPON_DEFAULT] || WEAPON_SKILL[WEAPON_DEFAULT];
+  }
+
   const TUNE = {
     killsPerStage: 115,
     stageLimit: 100,
@@ -704,6 +720,44 @@
     return dmg;
   }
 
+  /* 武器基础技能结算：只做额外效果，主目标伤害已由上面的 sweep 结算 */
+  function applyWeaponSkill(g, p, near, dmg, isCrit, sk) {
+    if (!sk) return;
+    if (sk.id === 'dash') {
+      // 短剑·突进：向当前朝向冲刺一段，有独立冷却
+      if (g.time < (p._dashAt || 0)) return;
+      p._dashAt = g.time + sk.cd;
+      p.x += Math.cos(p.face) * sk.dist;
+      p.y += Math.sin(p.face) * sk.dist;
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.2, max: 0.2, r: 20 });
+    } else if (sk.id === 'quake') {
+      // 战斧·震地：主目标周围一圈敌人受溅射并被击退
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === near) continue;
+        if (dist(e, near) > sk.radius + e.r) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: false });
+        const dd = Math.max(1, dist(e, near));
+        e.kx += (e.x - near.x) / dd * sk.knock;
+        e.ky += (e.y - near.y) / dd * sk.knock;
+      }
+      pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#ffb07a', life: 0.3, max: 0.3, r: sk.radius });
+    } else if (sk.id === 'pierce') {
+      // 长枪·贯穿：沿朝向一条直线上的其他敌人受伤害
+      const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0 || e === near) continue;
+        const rx = e.x - p.x, ry = e.y - p.y;
+        const proj = rx * fx + ry * fy;
+        if (proj < 0 || proj > sk.len) continue;
+        const perp = Math.abs(rx * fy - ry * fx);
+        if (perp > sk.width / 2 + e.r * 0.5) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.18, max: 0.18 });
+    }
+    // 匕首·致命：暴击率/暴伤加成已在攻击结算时生效
+  }
+
   function killEnemy(g, e) {
     if (e.dead) return;
     e.dead = true;
@@ -949,8 +1003,9 @@
     }
     if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
       p.atkCd = p.atkInterval;
-      const isCrit = g.rng() * 100 < p.crit;
-      let dmg = p.atk * (isCrit ? p.critdmg / 100 : 1);
+      const sk = weaponSkill(g);
+      const isCrit = g.rng() * 100 < p.crit + (sk.crit || 0);
+      let dmg = p.atk * (isCrit ? (p.critdmg + (sk.critdmg || 0)) / 100 : 1);
       p.atkAnim = 0.13;
       // 攻击形态：默认单体 + 溅射；「横扫」前方扇形全额；「回旋斩」360° 全额
       const FRONT = 1.92;
@@ -972,6 +1027,8 @@
       }
       pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
       for (const h of sweep) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
+      // 武器基础技能（位移 / 范围 / 直线）
+      applyWeaponSkill(g, p, near, dmg, isCrit, sk);
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
       if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
@@ -1134,6 +1191,29 @@
     if (!d) return;
     g.drops.splice(i, 1);
     const it = d.item;
+    // 自动卖出：无机制、无传说、无套装的纯属性件，打不过同槽已有最好的就直接卖
+    const plain = !it.mech && !it.unique && !it.setId;
+    if (plain) {
+      const cur = g.gear[it.slot];
+      let bestS = cur ? itemScore(cur) : 0;
+      for (const p of g.pool[it.slot]) { const sc = itemScore(p); if (sc > bestS) bestS = sc; }
+      if (itemScore(it) <= bestS) {
+        const price = Math.max(1, Math.round(sellPrice(it, g.depth) * 0.3));
+        g.gold += price;
+        g.autoSold = (g.autoSold || 0) + 1;
+        addLog(g, `自动卖出 ${it.name}（+${price} 金币）`);
+        pushFx(g, { t: 'ring', x: d.x, y: d.y, color: '#c8a05a', life: 0.25, max: 0.25, r: 14 });
+        // 顺手清掉包裹里同槽更差的无特效件
+        const arr0 = g.pool[it.slot];
+        for (let k = arr0.length - 1; k >= 0; k--) {
+          const p0 = arr0[k];
+          if (p0 && !p0.mech && !p0.unique && !p0.setId && itemScore(p0) <= bestS) {
+            g.gold += Math.max(1, Math.round(sellPrice(p0, g.depth) * 0.3)); g.autoSold = (g.autoSold || 0) + 1; arr0.splice(k, 1);
+          }
+        }
+        return;
+      }
+    }
     if (!g.gear[it.slot]) {
       g.gear[it.slot] = it; recalc(g);
       addLog(g, it.mech ? `装备 ${it.base}·${MECHANICS[it.mech].name}` : `装备 ${it.base}`);
@@ -1253,6 +1333,7 @@
     g.pool[slot].splice(idx, 1);
     if (old) g.pool[slot].push(old);
     recalc(g);
+    if (slot === 'weapon') { const sk = weaponSkill(g); addLog(g, `武器技能：${sk.name}`); }
     return true;
   }
   function sellPrice(it, depth) {
@@ -1281,7 +1362,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS },
+    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech,
     applyUpgrade, nextStage, stayStage, equip, sell, sellPrice, fuse, rerollAffix, gamble,

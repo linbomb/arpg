@@ -29,8 +29,8 @@
      ============================================================ */
   const RARITY = [
     { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0,    mechChance: 0.00 },
-    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.62 },
-    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.92 },
+    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.34 },
+    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.66 },
     { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60, mechChance: 1.00 }
   ];
 
@@ -116,21 +116,49 @@
   /* ---- 流派：满足机制组合即成型 ---- */
   const STYLES = [
     { id: 'berserker', name: '狂战士', need: ['lifesteal', 'combo'], color: '#ff6a5a',
-      desc: '吸血 + 连击，贴脸换血，连斩爆发', weak: '脆，怕围殴',
+      core: 'lifesteal', t2: 'combo', t3: 'shield',
+      desc: '吸血续航 → 连击爆发 → 护盾保命', weak: '脆，怕围殴',
       master: { name: '血怒', desc: '吸血 +12%，连斩伤害 +100%' } },
     { id: 'bomber', name: '爆破手', need: ['explode', 'split'], color: '#ffa040',
-      desc: '爆炸 + 分裂，成片清场', weak: '单体偏弱',
+      core: 'explode', t2: 'split', t3: 'chain',
+      desc: '爆炸起手 → 分裂扩散 → 弹射连锁', weak: '单体偏弱',
       master: { name: '爆破专家', desc: '爆炸范围 +60%，分裂 +3 目标' } },
     { id: 'guardian', name: '铁壁', need: ['shield', 'explode'], color: '#8ab4ff',
-      desc: '护盾 + 盾爆，挨打反伤', weak: '输出慢',
+      core: 'shield', t2: 'explode', t3: 'lifesteal',
+      desc: '护盾起手 → 盾爆反伤 → 吸血站场', weak: '输出慢',
       master: { name: '不动如山', desc: '护盾上限 +80%，盾爆伤害 ×2.5' } },
     { id: 'summoner', name: '召唤师', need: ['summon', 'lifesteal'], color: '#b9a0f0',
-      desc: '召唤 + 血契，帮手输出兼续航', weak: '前期弱',
+      core: 'summon', t2: 'mine', t3: 'lifesteal',
+      desc: '召唤起手 → 地雷铺场 → 吸血续航', weak: '前期弱',
       master: { name: '亡灵领主', desc: '召唤上限 +3，召唤物伤害 +80%' } },
-    { id: 'ranger', name: '游侠', need: ['chain', 'pierce'], color: '#5ce0c8',
-      desc: '弹射 + 穿透，连锁清场', weak: '依赖站位',
+    { id: 'ranger', name: '游侠', need: ['pierce', 'chain'], color: '#5ce0c8',
+      core: 'pierce', t2: 'chain', t3: 'split',
+      desc: '穿透起手 → 弹射扩散 → 分裂清场', weak: '依赖站位',
       master: { name: '百步穿杨', desc: '弹射 +3 跳且不衰减，穿透 +50%' } }
   ];
+
+  // 当前 build 档位：0=没核心 1=核心 2=核心+配装A 3=核心+配装A+配装B
+  function buildTier(g, styleId) {
+    const st = STYLES.find(x => x.id === styleId);
+    if (!st) return 0;
+    const has = m => {
+      for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech === m) return true; }
+      return false;
+    };
+    if (!has(st.core)) return 0;
+    if (!has(st.t2)) return 1;
+    if (!has(st.t3)) return 2;
+    return 3;
+  }
+  // 玩家当前最高档位（不指定流派）
+  function bestTier(g) {
+    let best = 0, bestId = null;
+    for (const st of STYLES) {
+      const t = buildTier(g, st.id);
+      if (t > best) { best = t; bestId = st.id; }
+    }
+    return { tier: best, style: bestId };
+  }
 
   /* ---- 装备命名：前缀按主属性，后缀按稀有度 ---- */
   const PREFIX_BY_STAT = {
@@ -279,7 +307,7 @@
   const TUNE = {
     killsPerStage: 115,
     stageLimit: 100,
-    maxDepth: 36,
+    maxDepth: 30,
     enemyHpGrow: 0.228,
     enemyAtkGrow: 0.085,
     enemyCapBase: 42,
@@ -304,7 +332,7 @@
     atkInterval: 0.62,
     /* 羁绊：同机制 3 件 → 效果倍率 */
     bondMult: 1.6,
-    dropBias: 0.75,
+    dropBias: 0.42,
     dropLife: 22,
     goldPerKill: 1,
     goldVar: 1,
@@ -755,6 +783,13 @@
       if (st.id === 'stone') { hp *= 1.42; if (n >= 3) { dr += 38; g._setThorns = 0.7; } }
       if (st.id === 'storm') { speed *= 1.22; aspeed += 22; if (n >= 3) { range *= 1.65; g._setBounce = true; } }
     }
+    // 档位强度：1 档能到 10 层，2 档 20 层，3 档 30 层
+    const _bt = bestTier(g);
+    const TIER_MULT = [0.45, 1.0, 1.85, 5.8];
+    atk *= TIER_MULT[_bt.tier] || 1;
+    g.buildTier = _bt.tier;
+    g.buildStyle = _bt.style;
+    if ((_bt.tier || 0) > (g.maxTier || 0)) g.maxTier = _bt.tier;
     if (g.swiftT > 0) aspeed += 100;
     if (hasUnique(g, 'greed')) { hp *= 0.85; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
@@ -1130,11 +1165,19 @@
   /* ============================================================
      刷怪
      ============================================================ */
+  // 档位对应的深度上限：1档10层 / 2档20层 / 3档30层，超过则敌人陡增
+  const TIER_CAP = [3, 10, 20, 30];
+  function tierWall(g) {
+    const cap = TIER_CAP[Math.max(g.buildTier || 0, g.maxTier || 0)] || 3;
+    return g.depth <= cap ? 1 : Math.pow(g.depth / cap, 16);
+  }
+
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
+    const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0042;   // 后期陡增：放大"会不会选装备"的差距
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
@@ -1174,9 +1217,10 @@
   const BOSS_HP_BASE = 42;   // 参照石魔基础血量
   function spawnBoss(g) {
     const d = g.depth;
+    const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0042;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1);
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = 230;
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
@@ -1184,7 +1228,7 @@
     const critAvg = 1 + (p.crit / 100) * (p.critdmg / 100 - 1);
     const dps = p.atk * critAvg / Math.max(0.1, p.atkInterval);
     const cap = dps * 38;
-    const hp = Math.min(rawHp, Math.max(cap, p.atk * 30));
+    const hp = wall > 1.01 ? rawHp : Math.min(rawHp, Math.max(cap, p.atk * 30));
     g.enemies.push({
       x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
       hp, maxHp: hp, atk: 6 * atkS, speed: 36, r: 30,
@@ -1587,7 +1631,7 @@
     DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
-    applyUpgrade, nextStage, stayStage, equip,
+    applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
     makeChoices, chooseItem, skipChoice,
     SLOTS
   };

@@ -136,7 +136,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">36</span></span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
+  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">30</span></span><span id="tierTag" style="color:#ffd75c">未成型</span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
   <div class="hpbar"><i id="hp" style="width:100%"></i></div>
   <div class="xpbar"><i id="xp" style="width:0%"></i></div>
 </div>
@@ -163,7 +163,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090650"></script>
+<script src="engine.js?v=202612090724"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -779,6 +779,13 @@ function updateHud(){
   document.getElementById('hp').style.width = Math.max(0, p.hp/p.maxHp*100) + '%';
   document.getElementById('xp').style.width = (g.xp/g.xpNeed*100) + '%';
   document.getElementById('depth').textContent = g.depth;
+  const _tt = g.maxTier || 0;
+  const _ttEl = document.getElementById('tierTag');
+  if (_ttEl) {
+    const st = g.buildStyle ? DATA.STYLES.find(x=>x.id===g.buildStyle) : null;
+    _ttEl.textContent = _tt === 0 ? '未成型' : (_tt === 1 ? '1档·基础' : _tt === 2 ? '2档·成型' : '3档·完全体') + (st ? ' · ' + st.name : '');
+    _ttEl.style.color = _tt >= 3 ? '#5ce08a' : _tt === 2 ? '#7ab0ff' : '#ffd75c';
+  }
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;
   document.getElementById('lv').textContent = g.level;
   document.getElementById('prog').textContent = g.bossActive ? '层主' : (g.kills + '/' + g.killsNeed);

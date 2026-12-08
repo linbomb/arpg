@@ -258,6 +258,7 @@ function runOne(seed, mode) {
     set4: !!(g.sets && g.sets.some(x => x.n >= 3)),
     set2: !!(g.sets && g.sets.some(x => x.n >= 2)),
     plan: g._planStyle || null,
+    tier: g.maxTier || 0,
     dmg: Math.round(g.stats ? g.stats.dmg : 0)
   };
 }
@@ -311,6 +312,17 @@ function summarize(rs, n, label) {
   const ts = rs.map(r => r.time).sort((a, b) => a - b);
   const q = p => ts[Math.min(ts.length - 1, Math.floor(ts.length * p))];
   console.log(`  时长 P10/P50/P90: ${(q(0.1) / 60).toFixed(1)} / ${(q(0.5) / 60).toFixed(1)} / ${(q(0.9) / 60).toFixed(1)} 分钟`);
+
+  // 三档分布
+  const tierCnt = {0:0,1:0,2:0,3:0};
+  const tierDepth = {0:[],1:[],2:[],3:[]};
+  for (const r of rs) { tierCnt[r.tier||0]++; (tierDepth[r.tier||0]||tierDepth[0]).push(r.depth); }
+  const tierStr = [1,2,3].map(t => {
+    const arr = tierDepth[t] || [];
+    const avg = arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1) : '-';
+    return `${t}档 ${tierCnt[t]}局(${(tierCnt[t]/n*100).toFixed(0)}%) 均深${avg}`;
+  }).join(' · ');
+  console.log('  档位分布：' + tierStr);
 
   // 成型 vs 未成型 的胜率对比
   const groups = [

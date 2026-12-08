@@ -54,6 +54,17 @@
   };
 
   /* 机制池：tier 越高越稀有、越强 */
+  /* ---- 武器流派：决定攻击形态（核心玩法）---- */
+  const WEAPONS = {
+    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:86,  interval:0.52, mult:1.00, desc:'近身扇形连斩，快而稳' },
+    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:100, interval:0.44, mult:0.82, desc:'360° 旋斩，贴脸清场' },
+    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:250, interval:1.32, mult:3.30, desc:'天降陨石，大范围重击' },
+    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:230, interval:1.15, mult:0.85, desc:'万剑落下，多段覆盖' },
+    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:300, interval:0.68, mult:0.82, desc:'直线飞刀，穿透成排' },
+    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:230, interval:0.92, mult:1.55, desc:'链式闪电，跳 3 目标' }
+  };
+  const WEAPON_IDS = Object.keys(WEAPONS);
+
   const MECHANICS = {
     /* ---- tier 1：常见，纯输出/续航 ---- */
     split: {
@@ -114,38 +125,32 @@
   const TIER_W = { 1: 69, 2: 22, 3: 9 };
 
   /* ---- 流派：满足机制组合即成型 ---- */
+  // 流派 = 武器形态 + 两件特效配装
   const STYLES = [
-    { id: 'berserker', name: '狂战士', need: ['lifesteal', 'combo'], color: '#ff6a5a',
-      core: 'lifesteal', t2: 'combo', t3: 'shield',
-      desc: '吸血续航 → 连击爆发 → 护盾保命', weak: '脆，怕围殴',
-      master: { name: '血怒', desc: '吸血 +12%，连斩伤害 +100%' } },
-    { id: 'bomber', name: '爆破手', need: ['explode', 'split'], color: '#ffa040',
-      core: 'explode', t2: 'split', t3: 'chain',
-      desc: '爆炸起手 → 分裂扩散 → 弹射连锁', weak: '单体偏弱',
-      master: { name: '爆破专家', desc: '爆炸范围 +60%，分裂 +3 目标' } },
-    { id: 'guardian', name: '铁壁', need: ['shield', 'explode'], color: '#8ab4ff',
-      core: 'shield', t2: 'explode', t3: 'lifesteal',
-      desc: '护盾起手 → 盾爆反伤 → 吸血站场', weak: '输出慢',
-      master: { name: '不动如山', desc: '护盾上限 +80%，盾爆伤害 ×2.5' } },
-    { id: 'summoner', name: '召唤师', need: ['summon', 'lifesteal'], color: '#b9a0f0',
-      core: 'summon', t2: 'mine', t3: 'lifesteal',
-      desc: '召唤起手 → 地雷铺场 → 吸血续航', weak: '前期弱',
-      master: { name: '亡灵领主', desc: '召唤上限 +3，召唤物伤害 +80%' } },
-    { id: 'ranger', name: '游侠', need: ['pierce', 'chain'], color: '#5ce0c8',
-      core: 'pierce', t2: 'chain', t3: 'split',
-      desc: '穿透起手 → 弹射扩散 → 分裂清场', weak: '依赖站位',
-      master: { name: '百步穿杨', desc: '弹射 +3 跳且不衰减，穿透 +50%' } }
+    { id: 'slash', name: '斩击流', color: '#ff6a5a', weapon: 'slash', t2: 'explode', t3: 'combo',
+      desc: '近身连斩 → 爆炸溅射 → 连击爆发', weak: '怕远程' },
+    { id: 'whirl', name: '旋风', color: '#5ce0c8', weapon: 'whirl', t2: 'lifesteal', t3: 'combo',
+      desc: '360° 旋斩 → 吸血续航 → 连击爆发', weak: '单体偏弱' },
+    { id: 'meteor', name: '陨石', color: '#ffa040', weapon: 'meteor', t2: 'explode', t3: 'split',
+      desc: '天降陨石 → 爆炸连锁 → 分裂扩散', weak: '出手慢' },
+    { id: 'swordRain', name: '剑雨', color: '#b9a0f0', weapon: 'swordRain', t2: 'split', t3: 'chain',
+      desc: '万剑落下 → 分裂扩散 → 弹射连锁', weak: '单体偏弱' },
+    { id: 'dagger', name: '飞刀', color: '#8ab4ff', weapon: 'dagger', t2: 'pierce', t3: 'chain',
+      desc: '直线穿透 → 贯穿成排 → 弹射连锁', weak: '怕围殴' },
+    { id: 'lightning', name: '雷电', color: '#ffd75c', weapon: 'lightning', t2: 'chain', t3: 'combo',
+      desc: '链式闪电 → 弹射扩散 → 连击爆发', weak: '跳转受限' }
   ];
+  for (const st of STYLES) st.need = [st.weapon, st.t2];
 
   // 当前 build 档位：0=没核心 1=核心 2=核心+配装A 3=核心+配装A+配装B
   function buildTier(g, styleId) {
     const st = STYLES.find(x => x.id === styleId);
     if (!st) return 0;
+    if (!g.gear.weapon || g.weapon !== st.weapon) return 0;
     const has = m => {
       for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech === m) return true; }
       return false;
     };
-    if (!has(st.core)) return 0;
     if (!has(st.t2)) return 1;
     if (!has(st.t3)) return 2;
     return 3;
@@ -522,6 +527,9 @@
     // 攻击形态（横扫/回旋斩）：升级系统移除后改为装备附带，稀有以上小概率
     let form = null;
     if (mech && ri >= 2 && rng() < (ri >= 3 ? 0.55 : 0.25)) form = rng() < 0.55 ? 'sweep' : 'whirl';
+    // 武器槽：决定攻击形态（武器流派）
+    let weapon = null;
+    if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
     const trigKeys = Object.keys(TRIGGERS);
     const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
     let tr = rng() * tw, trigger = 'onHit';
@@ -573,7 +581,7 @@
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
     return {
       slot: base.slot, base: base.name, icon: base.icon, rarity: ri, name: fullName, rname: R.name, color: R.color,
-      mech, trigger, form, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
+      mech, trigger, form, weapon, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName, curse,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
       main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.18 : 1)) },
@@ -732,7 +740,7 @@
     for (const k in c) {
       let tier = null;
       for (const t of BOND_TIERS) if (c[k] >= t.need) tier = t;
-      if (tier) out.push({ mech: k, name: MECHANICS[k].name + '·' + tier.label, count: c[k], mult: tier.mult, atk: tier.atk });
+      if (tier && MECHANICS[k]) out.push({ mech: k, name: MECHANICS[k].name + '·' + tier.label, count: c[k], mult: tier.mult, atk: tier.atk });
     }
     return out;
   }
@@ -820,6 +828,13 @@
     p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
     p.hp = clamp(p.hp, 0, p.maxHp);
     g.mechCounts = mechCounts(g.gear);
+    // 武器流派：决定射程、基础间隔、攻击形态
+    const wpn = (g.gear.weapon && g.gear.weapon.weapon) || 'slash';
+    g.weapon = wpn;
+    const W = WEAPONS[wpn] || WEAPONS.slash;
+    p.range = W.range;
+    p.atkInterval = Math.max(0.22, W.interval / (1 + aspeed / 100));
+    p.weaponMult = W.mult;
     // 攻击形态完全由装备决定（横扫/回旋斩）
     g.up.sweep = false; g.up.whirl = false;
     for (const s2 of SLOTS) {
@@ -1140,7 +1155,7 @@
       seed: seed >>> 0, rng: mulberry32(seed >>> 0),
       time: 0, depth: 1, kills: 0, killsNeed: TUNE.killsPerStage,
       level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
-      gear: { weapon: null, armor: null, ring: null, boots: null },
+      gear: { weapon: { slot: 'weapon', base: '短剑', icon: '🗡', rarity: 0, name: '新手短剑', rname: '普通', color: '#9a9aa6', mech: null, trigger: 'onHit', form: null, weapon: 'slash', unique: null, uname: null, setId: null, setName: null, curse: null, power: 1, main: { stat: 'atk', v: 6 }, affixes: [] }, armor: null, ring: null, boots: null },
       pool: { weapon: [], armor: [], ring: [], boots: [] },
       up: { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, comboMax: 0, shieldBonus: 0, mechBonus: {}, atkMult: 1, hpMult: 1, master: null, sweep: false, whirl: false },
       player: {
@@ -1293,7 +1308,7 @@
     } else if (target) {
       // 自动走向目标（怪或掉落物），手动摇杆可随时接管
       const d = dist(target, p);
-      const stop = goDrop ? 8 : p.range * 0.85;
+      const stop = goDrop ? 8 : Math.min(88, p.range * 0.85);
       if (d > stop) {
         p.x += (target.x - p.x) / d * p.speed * dt;
         p.y += (target.y - p.y) / d * p.speed * dt;
@@ -1315,26 +1330,60 @@
       const isCrit = g.rng() * 100 < p.crit;
       let dmg = p.atk * (isCrit ? p.critdmg / 100 : 1);
       p.atkAnim = 0.13;
-      // 攻击形态：默认单体 + 溅射；「横扫」前方扇形全额；「回旋斩」360° 全额
-      const FRONT = 1.92;
-      const sweep = [];
-      for (const e of g.enemies) {
-        if (!e || e.hp <= 0) continue;
-        if (dist(e, p) > p.range + e.r * 0.5) continue;
-        let mult;
-        if (g.up.whirl) {
-          mult = 1.0;
-        } else if (g.up.sweep) {
+      // ---- 武器流派：决定攻击形态 ----
+      const W = g.weapon || 'slash';
+      const targets = [];
+      if (W === 'whirl') {
+        for (const e of g.enemies) if (e && e.hp > 0 && dist(e, p) <= p.range + e.r * 0.5) targets.push({ e, mult: 1 });
+        pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: p.range, life: 0.24, max: 0.24 });
+      } else if (W === 'meteor') {
+        const cx = near.x, cy = near.y;
+        for (const e of g.enemies) if (e && e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= 80) targets.push({ e, mult: 1 });
+        pushFx(g, { t: 'meteor', x: cx, y: cy, r: 80, life: 0.38, max: 0.38, big: isCrit });
+      } else if (W === 'swordRain') {
+        for (let k = 0; k < 3; k++) {
+          const ox = near.x + (g.rng() - 0.5) * 120, oy = near.y + (g.rng() - 0.5) * 120;
+          pushFx(g, { t: 'swordRain', x: ox, y: oy, r: 46, life: 0.32, max: 0.32 });
+          for (const e of g.enemies) if (e && e.hp > 0 && Math.hypot(e.x - ox, e.y - oy) <= 48) targets.push({ e, mult: 1 });
+        }
+      } else if (W === 'dagger') {
+        const fx = Math.cos(p.face), fy = Math.sin(p.face);
+        for (const e of g.enemies) {
+          if (!e || e.hp <= 0) continue;
+          const dx = e.x - p.x, dy = e.y - p.y;
+          const proj = dx * fx + dy * fy;
+          if (proj < 0 || proj > p.range + e.r) continue;
+          if (Math.abs(-dx * fy + dy * fx) <= 26 + e.r * 0.4) targets.push({ e, mult: 1 });
+        }
+        pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: p.face, dist: p.range, life: 0.2, max: 0.2 });
+      } else if (W === 'lightning') {
+        let cur = near, hit = new Set();
+        for (let k = 0; k < 3 && cur; k++) {
+          if (hit.has(cur)) break;
+          hit.add(cur);
+          targets.push({ e: cur, mult: k === 0 ? 1 : 0.88 });
+          let best = null, bd = 230;
+          for (const e of g.enemies) {
+            if (!e || e.hp <= 0 || hit.has(e)) continue;
+            const d2 = Math.hypot(e.x - cur.x, e.y - cur.y);
+            if (d2 < bd) { bd = d2; best = e; }
+          }
+          pushFx(g, { t: 'lightning', x: cur.x, y: cur.y, x2: (best || cur).x, y2: (best || cur).y, life: 0.2, max: 0.2 });
+          cur = best;
+        }
+      } else {
+        // slash：近身扇形
+        const FRONT = 1.05;
+        for (const e of g.enemies) {
+          if (!e || e.hp <= 0) continue;
+          if (dist(e, p) > p.range + e.r * 0.5) continue;
           let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
-          mult = da <= FRONT ? 1.0 : 0.5;
-        } else {
-          mult = (e === near) ? 1.0 : 0.55;
+          targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
         }
-        sweep.push({ e, mult });
+        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
       }
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
-      for (const h of sweep) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
+      for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 武器基础技能：从已就绪的技能里随机放一个
       applyWeaponSkill(g, p, near, dmg, isCrit, weaponSkills(g));
       // 机制：onHit / onCrit
@@ -1628,7 +1677,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
+    DATA: { RARITY, TRIGGERS, WEAPONS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,

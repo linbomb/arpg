@@ -136,7 +136,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">30</span></span><span id="tierTag" style="color:#ffd75c">未成型</span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
+  <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">30</span></span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
   <div class="hpbar"><i id="hp" style="width:100%"></i></div>
   <div class="xpbar"><i id="xp" style="width:0%"></i></div>
 </div>
@@ -163,7 +163,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090724"></script>
+<script src="engine.js?v=202612090732"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -681,6 +681,60 @@ function draw(){
       ctx.globalAlpha = 1;
     } else if(f.t === 'slash'){
       drawWeaponSlash(f, a);
+    } else if(f.t === 'whirl'){
+      // 旋风：外扩双环
+      ctx.globalAlpha = a*0.55; ctx.strokeStyle = '#7df0d8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(f.x, f.y, (1-a)*f.r*0.6 + f.r*0.45, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = a*0.3; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(f.x, f.y, (1-a)*f.r*0.9 + f.r*0.2, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if(f.t === 'meteor'){
+      // 陨石：落点红圈 + 内爆
+      const rr = f.r * (0.35 + (1-a)*0.75);
+      const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rr);
+      gr.addColorStop(0, `rgba(255,190,90,${a*0.85})`);
+      gr.addColorStop(0.5, `rgba(255,110,40,${a*0.5})`);
+      gr.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = a*0.8; ctx.strokeStyle = '#ffb050'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r*(1-a*0.5), 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if(f.t === 'swordRain'){
+      // 剑雨：落点竖线 + 光圈
+      ctx.globalAlpha = a*0.9; ctx.strokeStyle = '#c8b0ff'; ctx.lineWidth = 3;
+      const h = 46*(0.4+a);
+      for(let k=-1;k<=1;k++){
+        ctx.beginPath();
+        ctx.moveTo(f.x + k*11, f.y - h); ctx.lineTo(f.x + k*11, f.y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = a*0.45; ctx.fillStyle = '#b9a0f0';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r*0.8*(1-a*0.6), 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if(f.t === 'dagger'){
+      // 飞刀：细长直线拖尾
+      const len = f.dist * (1-a*0.25);
+      const ex = f.x + Math.cos(f.ang)*len, ey = f.y + Math.sin(f.ang)*len;
+      const grd = ctx.createLinearGradient(f.x, f.y, ex, ey);
+      grd.addColorStop(0, `rgba(150,200,255,0)`);
+      grd.addColorStop(1, `rgba(200,230,255,${a*0.95})`);
+      ctx.strokeStyle = grd; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
+    } else if(f.t === 'lightning'){
+      // 雷电：锯齿折线
+      ctx.globalAlpha = a; ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 2.5;
+      const segs = 4;
+      ctx.beginPath(); ctx.moveTo(f.x, f.y);
+      for(let k=1;k<=segs;k++){
+        const t = k/segs;
+        const px = f.x + (f.x2-f.x)*t + (k<segs ? (Math.random()-0.5)*12 : 0);
+        const py = f.y + (f.y2-f.y)*t + (k<segs ? (Math.random()-0.5)*12 : 0);
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = a*0.4; ctx.lineWidth = 6; ctx.strokeStyle = '#fff8c0'; ctx.stroke();
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -737,7 +791,9 @@ function showChoice(){
     const cur = g.gear[it.slot];
     const diff = Math.round(E.itemScore(it) - (cur ? E.itemScore(cur) : 0));
     const mech = it.mech ? DATA.MECHANICS[it.mech] : null;
+    const wpn = it.weapon ? DATA.WEAPONS[it.weapon] : null;
     const tg = [];
+    if(wpn) tg.push(`<span style="color:#ffb050;border-color:#7a4a1a">${wpn.icon} ${wpn.name}</span>`);
     if(mech) tg.push(`<span>${mech.icon} ${mech.name}</span>`);
     if(it.setName) tg.push(`<span style="color:#e0c060;border-color:#5a4a22">${it.setName}</span>`);
     if(it.uname) tg.push(`<span style="color:#ffd75c;border-color:#6a5a1a">${it.uname}</span>`);
@@ -779,13 +835,6 @@ function updateHud(){
   document.getElementById('hp').style.width = Math.max(0, p.hp/p.maxHp*100) + '%';
   document.getElementById('xp').style.width = (g.xp/g.xpNeed*100) + '%';
   document.getElementById('depth').textContent = g.depth;
-  const _tt = g.maxTier || 0;
-  const _ttEl = document.getElementById('tierTag');
-  if (_ttEl) {
-    const st = g.buildStyle ? DATA.STYLES.find(x=>x.id===g.buildStyle) : null;
-    _ttEl.textContent = _tt === 0 ? '未成型' : (_tt === 1 ? '1档·基础' : _tt === 2 ? '2档·成型' : '3档·完全体') + (st ? ' · ' + st.name : '');
-    _ttEl.style.color = _tt >= 3 ? '#5ce08a' : _tt === 2 ? '#7ab0ff' : '#ffd75c';
-  }
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;
   document.getElementById('lv').textContent = g.level;
   document.getElementById('prog').textContent = g.bossActive ? '层主' : (g.kills + '/' + g.killsNeed);
@@ -877,7 +926,7 @@ function renderGear(){
     const M = MECH(it.mech);
     return `<div class="slot on" data-slot="${sl}" style="box-shadow:inset 0 0 0 1.5px ${it.color}, 0 0 8px ${it.color}33;background:${MCOL(it.mech)}12">
       <span class="nm" style="color:${it.color}">${it.icon || ''} ${it.base}</span>
-      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${MCOL(it.mech)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.mech ? M.icon + M.name : it.rname}</span>${badge}</div>`;
+      <span style="position:absolute;bottom:2px;left:0;right:0;font-size:7px;color:${MCOL(it.mech)};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px">${it.weapon ? (DATA.WEAPONS[it.weapon].icon + DATA.WEAPONS[it.weapon].name) : it.mech ? M.icon + M.name : it.rname}</span>${badge}</div>`;
   }).join('');
   el.querySelectorAll('.slot').forEach(d => d.onclick = () => openSlot(d.dataset.slot));
 }

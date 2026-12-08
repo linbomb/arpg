@@ -443,7 +443,7 @@
     // 机制是稀有属性：普通没有，传说必有
     let mech = null;
     if (rng() < (R.mechChance || 0)) mech = pickMech(rng, tier);
-    if (biasMech && rng() < TUNE.dropBias) mech = biasMech;
+    if (biasMech && ri >= 1 && rng() < TUNE.dropBias) mech = biasMech;   // 普通装备不出机制
     // 攻击形态（横扫/回旋斩）：升级系统移除后改为装备附带，稀有以上小概率
     let form = null;
     if (mech && ri >= 2 && rng() < (ri >= 3 ? 0.55 : 0.25)) form = rng() < 0.55 ? 'sweep' : 'whirl';

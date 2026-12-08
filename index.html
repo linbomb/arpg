@@ -361,8 +361,11 @@ function draw(){
     ctx.fillStyle = fg;
     ctx.beginPath(); ctx.arc(0,0,p.range,0,6.283); ctx.fill();
     ctx.strokeStyle = 'rgba(255,215,90,.22)'; ctx.lineWidth = 1; ctx.stroke();
-  } else if (g.up.sweep) {
+  } else if (g.up.sweep && p.atkAnim > 0) {
+    // 扇形只在挥砍瞬间闪现，随攻击动画淡出，不再常驻
     const FR = 1.92;
+    const a = Math.min(1, p.atkAnim / 0.13);
+    ctx.globalAlpha = a;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, p.range, p.face - FR, p.face + FR);
@@ -372,6 +375,7 @@ function draw(){
     fg.addColorStop(1, 'rgba(120,200,255,.02)');
     ctx.fillStyle = fg; ctx.fill();
     ctx.strokeStyle = 'rgba(120,200,255,.16)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
 

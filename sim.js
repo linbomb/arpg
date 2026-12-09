@@ -252,10 +252,11 @@ function chooseByStrategy(g, mode) {
       continue;
     }
     if (it.kind === 'mech') {
-      // 机制印记：武器唯一特效来源，规划流价值很高
-      let sc = 22;
+      // 特效升级：层级制下这是主要成长线，规划流优先补当前主流
+      let sc = it.isNew ? 18 : 24;
+      if (it.to >= 3) sc += 6;
+      const mm = E.mainMech ? null : null;
       if (mode === 'plan' || mode === 'set') sc += 8;
-      if (it.slot === 'weapon') sc += 4;
       if (sc > bs) { bs = sc; bi = i; }
       continue;
     }

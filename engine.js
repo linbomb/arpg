@@ -222,7 +222,8 @@
     if (!g.gear.weapon || g.weapon !== st.weapon) return 0;
     // 配装 = 任意特效数量（不限定具体机制，鼓励自由搭配）
     let n = 0;
-    for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech) n++; }
+    const lv0 = g.mechLv || {};
+    for (const k in lv0) if (lv0[k] > 0) n++;
     if (n >= 2) return 3;
     if (n >= 1) return 2;
     return 1;
@@ -712,7 +713,7 @@
       avail.splice(avail.indexOf(pick), 1);
       const M = MODS[pick];
       // 词条数值随深度成长：越深越强，让后期换装仍有明显提升（决策点持续有价值）
-      const growRate = (M.grow != null ? M.grow : 0.055);
+      const growRate = (M.grow != null ? M.grow : 0.075);
       const dScale = 1 + Math.max(0, (depth || 1) - 1) * growRate;
       const v = Math.max(1, Math.round((M.min + Math.floor(rng() * (M.max - M.min + 1))) * dScale));
       mods.push({ k: pick, v });
@@ -760,8 +761,8 @@
       }
     }
 
-    // 武器不自带机制：特效只能通过「机制印记」奖励获得
-    if (base.slot === 'weapon') mech = null;
+    // 层级制：装备不携带任何特效，特效只通过「机制升级」奖励成长
+    mech = null;
 
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || base.name);
     return {
@@ -809,7 +810,7 @@
     // 生存机制计数：不足 2 件时，第一个选项强制给生存机制（否则玩家会被怪活活打死）
     const SURV = ['lifesteal', 'shield', 'regen', 'thorns', 'guard'];
     let survN = 0;
-    for (const s0 of SLOTS) { const it0 = g.gear[s0]; if (it0 && SURV.includes(it0.mech)) survN++; }
+    for (const k0 of SURV) { if ((g.mechLv || {})[k0] > 0) survN++; }
     const needSurv = survN < 2;
     for (let i = 0; i < n; i++) {
       const slot = slots[i % slots.length];
@@ -830,17 +831,25 @@
                      desc: `${SLOT_NAME[slotR]}：${OM ? OM.name : tgt.mech} → ${M ? M.name : main}` });
           continue;
         }
-        // 机制印记：武器/空槽获得一个特效（武器不自带机制，只能这样拿到）
+        // 机制升级：提升某个特效的层级（层级制，不挂装备）
         if (roll3 < 0.50) {
           const dTier2 = g.depth >= 18 ? 3 : g.depth >= 8 ? 2 : 1;
+          const lv = g.mechLv || {};
+          const upgradable = Object.keys(lv).filter(k => lv[k] < 5);
           const mm = mainMech(g);
-          const key = (mm && g.rng() < 0.55) ? mm : pickMech(g.rng, dTier2);
+          let key;
+          if (upgradable.length && g.rng() < 0.62) {
+            // 优先升当前主流，便于凑共鸣/觉醒
+            key = (mm && lv[mm] && lv[mm] < 5) ? mm : upgradable[Math.floor(g.rng() * upgradable.length)];
+          } else {
+            const pool = Object.keys(MECHANICS).filter(k => (lv[k] || 0) < 5);
+            key = pool[Math.floor(g.rng() * pool.length)];
+          }
           const MM = MECHANICS[key];
-          const order2 = ['weapon', 'armor', 'ring', 'boots'];
-          const tgt2 = order2.find(s2 => g.gear[s2] && !g.gear[s2].mech) || null;
-          out.push({ kind: 'mech', key, name: MM.name + '印记', icon: MM.icon, color: '#c78aff',
+          const cur = lv[key] || 0;
+          out.push({ kind: 'mech', key, name: MM.name + ' +1', icon: MM.icon, color: '#c78aff',
                      desc: MM.desc || '', cost: MM.cost || null,
-                     slot: tgt2, slotName: tgt2 ? SLOT_NAME[tgt2] : '最弱装备' });
+                     from: cur, to: cur + 1, isNew: cur === 0 });
           continue;
         }
         if (roll3 < 0.62) {
@@ -860,18 +869,19 @@
           continue;
         }
       }
-      if (i === 0 && needSurv && slot === 'weapon') {
-        // 武器不自带机制：生存保底改为「机制印记」直接附加到武器
-        const sm2 = SURV[Math.floor(g.rng() * SURV.length)];
-        const MM2 = MECHANICS[sm2];
-        out.push({ kind: 'mech', key: sm2, name: MM2.name + '印记', icon: MM2.icon, color: '#c78aff',
-                   desc: MM2.desc || '', cost: MM2.cost || null, slot: 'weapon', slotName: SLOT_NAME.weapon });
-        continue;
-      }
       if (i === 0) {
-        // 生存位：缺生存机制时强制给吸血/护盾；否则补当前流派机制
-        const sm = needSurv ? SURV[Math.floor(g.rng() * SURV.length)] : bm;
-        it = makeItem(g, g.depth, slot, Math.max(1, ri), sm, { forceMech: !!sm, randomMech: !sm });
+        // 生存位：缺生存机制时，直接给「生存机制升级」卡
+        if (needSurv) {
+          const lv0 = g.mechLv || {};
+          const cands = SURV.filter(k => (lv0[k] || 0) < 5);
+          const sm = cands.length ? cands[Math.floor(g.rng() * cands.length)] : SURV[Math.floor(g.rng() * SURV.length)];
+          const MM2 = MECHANICS[sm];
+          const cur0 = lv0[sm] || 0;
+          out.push({ kind: 'mech', key: sm, name: MM2.name + ' +1', icon: MM2.icon, color: '#c78aff',
+                     desc: MM2.desc || '', cost: MM2.cost || null, from: cur0, to: cur0 + 1, isNew: cur0 === 0 });
+          continue;
+        }
+        it = makeItem(g, g.depth, slot, Math.max(1, ri), bm, { randomMech: true });
       } else if (i === 1) {
         // 套装向：必定凑一套（已有套装优先补缺部位）
         it = makeItem(g, g.depth, slot, Math.max(2, ri), null, { forceSet: true });
@@ -909,22 +919,13 @@
       return true;
     }
     if (it.kind === 'mech') {
-      const order = ['weapon', 'armor', 'ring', 'boots'];
-      let tgt = it.slot && g.gear[it.slot] && !g.gear[it.slot].mech ? it.slot
-        : order.find(s2 => g.gear[s2] && !g.gear[s2].mech);
-      if (!tgt) {
-        const owned2 = order.filter(s2 => g.gear[s2]);
-        if (!owned2.length) return false;
-        tgt = owned2.sort((a, b) => itemScore(g.gear[a], g) - itemScore(g.gear[b], g))[0];
-      }
-      const item = g.gear[tgt];
-      if (!item) return false;
-      item.mech = it.key;
-      if (!item.trigger) item.trigger = 'onHit';
-      if (!item.power) item.power = 1;
+      if (!g.mechLv) g.mechLv = {};
+      const cur = g.mechLv[it.key] || 0;
+      if (cur >= 5) return false;
+      g.mechLv[it.key] = cur + 1;
       g.choices = null; g.choosing = false; g.paused = false;
       recalc(g);
-      addLog(g, `机制印记 ${SLOT_NAME[tgt]} → ${(MECHANICS[it.key] || {}).name || it.key}`);
+      addLog(g, `${(MECHANICS[it.key] || {}).name || it.key} 提升至 ${g.mechLv[it.key]} 级`);
       return true;
     }
     if (it.kind === 'reforge') {
@@ -1043,7 +1044,7 @@
 
   // 掉落偏向：优先补齐玩家已装备但件数最少的机制（利于 2+2 流派成型）
   function biasMechFor(g) {
-    const c = mechCounts(g.gear);
+    const c = g.mechLv || {};
     const owned = Object.keys(c).filter(k => c[k] >= 1);
     if (!owned.length) return null;
     // 优先凑 2 件共鸣：先补"只有 1 件"的机制，其次 2 件
@@ -1055,7 +1056,7 @@
   }
 
   function mainMech(g) {
-    const c = mechCounts(g.gear);
+    const c = g.mechLv || {};
     let best = null, n = 0;
     for (const k in c) if (c[k] > n) { n = c[k]; best = k; }
     return best;
@@ -1100,8 +1101,10 @@
     { need: 3, mult: 2.20, atk: 0.30, label: '强共鸣' },
     { need: 4, mult: 2.50, atk: 0.45, label: '全共鸣' }
   ];
-  function bondMult(gear, mech) {
-    const n = (mechCounts(gear)[mech] || 0);
+  // 层级制：机制强度 = 1 + (等级-1)×0.35，3 级起叠加共鸣倍率
+  const MECH_TRIGGER = { mine: 'onTick', summon: 'onTick' };
+  function bondMult(gearOrG, mech) {
+    const n = (gearOrG && gearOrG.mechLv) ? (gearOrG.mechLv[mech] || 0) : (mechCounts(gearOrG)[mech] || 0);
     let m = 1;
     for (const t of BOND_TIERS) if (n >= t.need) m = t.mult;
     return m;
@@ -1151,7 +1154,7 @@
     if (cur.dr) dr += cur.dr;
     // 续航类机制：再生 / 荆棘 / 铁壁（按件数叠加，受觉醒强化）
     {
-      const mc0 = mechCounts(g.gear);
+      const mc0 = g.mechCounts;
       const nRegen = mc0.regen || 0, nThorns = mc0.thorns || 0, nGuard = mc0.guard || 0;
       g.res.regenPct = nRegen > 0 ? (0.030 + (nRegen - 1) * 0.015) * (g.awake === 'regen' ? 2 : 1) : 0;
       g.res.thornsPct = nThorns > 0 ? (0.40 + (nThorns - 1) * 0.15) * (g.awake === 'thorns' ? 2 : 1) : 0;
@@ -1178,20 +1181,23 @@
     const _bt = bestTier(g);
     // 档位不再用断崖倍率（2→3 档曾是 1.6→4.2 的 2.6 倍跳变，凑齐两件就瞬间无敌）
     // 改为按已装备特效数量平滑成长：每多一件机制 +42%，武器不匹配则大幅削弱
+    // 层级制：特效总等级越高越强（每级 +22%，6 级封顶）
     let _mechN = 0;
-    for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech) _mechN++; }
-    _mechN = Math.min(4, _mechN);
-    atk *= _bt.tier > 0 ? (1 + _mechN * 0.42) : 0.45;
+    const _lvS = g.mechLv || {};
+    for (const k in _lvS) _mechN += _lvS[k];
+    _mechN = Math.min(6, _mechN);
+    atk *= _bt.tier > 0 ? (1 + _mechN * 0.22) : 0.45;
     // 机制代价：每个机制自带负面修正，按件数叠加（堆同一机制要付双倍代价）
     let mcAtk = 0, mcHp = 0, mcAsp = 0, mcRng = 0, mcSpd = 0, mcCrit = 0;
-    for (const s0 of SLOTS) {
-      const it0 = g.gear[s0];
-      if (!it0 || !it0.mech) continue;
-      const M0 = MECHANICS[it0.mech];
+    for (const k0 in _lvS) {
+      const n0 = _lvS[k0];
+      if (!n0) continue;
+      const M0 = MECHANICS[k0];
       if (!M0 || !M0.cost) continue;
       const c0 = M0.cost;
-      mcAtk += c0.atk || 0; mcHp += c0.hp || 0; mcAsp += c0.aspeed || 0;
-      mcRng += c0.range || 0; mcSpd += c0.speed || 0; mcCrit += c0.crit || 0;
+      // 层级越高代价越大（每级叠加）
+      mcAtk += (c0.atk || 0) * n0; mcHp += (c0.hp || 0) * n0; mcAsp += (c0.aspeed || 0) * n0;
+      mcRng += (c0.range || 0) * n0; mcSpd += (c0.speed || 0) * n0; mcCrit += (c0.crit || 0) * n0;
     }
     if (mcAtk) atk *= 1 + mcAtk / 100;
     if (mcHp) hp *= 1 + mcHp / 100;
@@ -1237,7 +1243,7 @@
     p.range = range * (1 + (g.mods.range || 0) / 100);
     p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
     p.hp = clamp(p.hp, 0, p.maxHp);
-    g.mechCounts = mechCounts(g.gear);
+    g.mechCounts = Object.assign({}, g.mechLv || {});   // 层级制：特效等级即“件数”
     // 武器流派：决定射程、基础间隔、攻击形态
     const wpn = (g.gear.weapon && g.gear.weapon.weapon) || 'slash';
     g.weapon = wpn;
@@ -1275,7 +1281,7 @@
       if (st.need.every(m => (mcS[m] || 0) > 0)) { g.style = st.id; break; }
     }
     // 资源上限随机制强化
-    const mc0 = mechCounts(g.gear);
+    const mc0 = g.mechCounts;
     g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
     if (!g.res.comboMax) g.res.combo = 0;
     const shieldGrow = 1 + (g.level - 1) * 0.16;   // 护盾上限随等级成长，不再是死数 40
@@ -1770,10 +1776,8 @@
     const foes = MECH_CONFLICT[cls];
     if (!foes || !foes.length) return 1;
     let n = 0;
-    for (const s of SLOTS) {
-      const it = g.gear[s];
-      if (it && it.mech && foes.includes(MECH_CLASS[it.mech])) n++;
-    }
+    const lv = g.mechLv || {};
+    for (const k in lv) { if (lv[k] > 0 && foes.includes(MECH_CLASS[k])) n++; }
     return n <= 0 ? 1 : Math.max(0.64, 1 - n * 0.12);
   }
 
@@ -1781,25 +1785,27 @@
     const cls = MECH_CLASS[mech];
     if (!cls) return 1;
     let n = 0;
-    for (const s of SLOTS) {
-      const it = g.gear[s];
-      if (it && it.mech && MECH_CLASS[it.mech] === cls) n++;
-    }
+    const lv = g.mechLv || {};
+    for (const k in lv) { if (lv[k] > 0 && MECH_CLASS[k] === cls) n++; }
     // 第 2 个起每个 -18%，最多 -45%
     return n <= 1 ? 1 : Math.max(0.55, 1 - (n - 1) * 0.18);
   }
 
   function triggerMechs(g, trigger, target, baseDmg, crit) {
-    const counts = g.mechCounts || {};
-    for (const s of SLOTS) {
-      const it = g.gear[s];
-      if (!it || it.trigger !== trigger) continue;
-      const fn = EXEC[it.mech];
+    const lv = g.mechLv || {};
+    for (const key in lv) {
+      const n = lv[key] || 0;
+      if (n <= 0) continue;
+      const M = MECHANICS[key];
+      if (!M) continue;
+      if ((MECH_TRIGGER[key] || 'onHit') !== trigger) continue;
+      const fn = EXEC[key];
       if (!fn) continue;
-      const bond = bondMult(g.gear, it.mech);
+      const bond = bondMult(g, key);
+      const lvMult = 1 + (n - 1) * 0.28;
       const tm = TRIG_MOD[trigger] || 1;
-      const cp = mechClassPenalty(g, it.mech) * mechConflictPenalty(g, it.mech);
-      fn(g, { target, dmg: baseDmg * tm * cp, power: (it.power || 1) * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
+      const cp = mechClassPenalty(g, key) * mechConflictPenalty(g, key);
+      fn(g, { target, dmg: baseDmg * tm * cp, power: lvMult * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
     }
   }
 
@@ -1844,7 +1850,7 @@
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
       over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0, mut: new Set(),
-      bonds: [], mechCounts: {}, log: []
+      bonds: [], mechCounts: {}, mechLv: {}, log: []   // mechLv：机制层级（1~5），特效独立成长，不再附在装备上
     };
     recalc(g);
     g.player.hp = g.player.maxHp;

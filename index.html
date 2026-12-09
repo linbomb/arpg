@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092304"></script>
+<script src="engine.js?v=202612092235"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1981,15 +1981,17 @@ function showChoice(){
     if (it.kind === 'mech') {
       const MM = DATA.MECHANICS[it.key] || {};
       const costTxt = it.cost ? Object.keys(it.cost).map(k => ({atk:'攻击',aspeed:'攻速',hp:'生命',range:'射程',speed:'移速',crit:'暴击'}[k]||k) + ' ' + it.cost[k] + '%').join('、') : '';
+      const lvTxt = it.isNew ? '新解锁' : `Lv ${it.from} → Lv ${it.to}`;
+      const bondTxt = it.to >= 3 ? '触发共鸣 ×1.55' : `再来 ${3 - it.to} 级触发共鸣`;
       return `<div class="cd" data-i="${i}" style="border-color:${it.color};box-shadow:0 0 14px ${it.color}33">
-      <div class="ch1"><span>机制印记</span><span style="color:${it.color}">附加特效</span></div>
+      <div class="ch1"><span>特效升级</span><span style="color:${it.color}">${lvTxt}</span></div>
       <div class="ic" style="color:${it.color}">${it.icon}</div>
-      <div class="nm" style="color:${it.color}">${it.name}</div>
+      <div class="nm" style="color:${it.color}">${MM.name || it.key}</div>
       <div class="mn">${it.desc}</div>
-      ${costTxt ? `<div class="mn" style="color:#e08080">代价：${costTxt}</div>` : ''}
-      <div class="af">附加到：${it.slotName}${it.slot ? '' : '（替换最弱）'}</div>
-      <div class="tg"><span style="color:${it.color};border-color:${it.color}">武器特效来源</span></div>
-      <div class="cmp" style="color:#7ee0a0">永久生效</div>
+      ${costTxt ? `<div class="mn" style="color:#e08080">代价：${costTxt} ×${it.to}</div>` : ''}
+      <div class="af">${bondTxt}</div>
+      <div class="tg"><span style="color:${it.color};border-color:${it.color}">层级成长</span></div>
+      <div class="cmp" style="color:#7ee0a0">永久生效 · 不占装备</div>
     </div>`;
     }
     if (it.kind === 'reforge') {
@@ -2181,7 +2183,7 @@ function updateHud(){
   }
   if (g.awake) {
     const AW = DATA.AWAKEN[g.awake];
-    chips.push(`<span class="bd" style="background:#ffd75c;border-color:#ffd75c;color:#0a0a0c;font-weight:700" data-tip="${esc(`<b>觉醒 · ${AW.name}</b><br>${AW.desc}<br><span style="color:#8a8a96">同一机制满 4 件自动觉醒</span>`)}">★${AW.name}</span>`);
+    chips.push(`<span class="bd" style="background:#ffd75c;border-color:#ffd75c;color:#0a0a0c;font-weight:700" data-tip="${esc(`<b>觉醒 · ${AW.name}</b><br>${AW.desc}<br><span style="color:#8a8a96">同一特效达 3 级自动觉醒</span>`)}">★${AW.name}</span>`);
   }
   if (g.mut) for (const k in DATA.MUTATIONS) {
     if (!g.mut.has(k)) continue;
@@ -2434,7 +2436,7 @@ function renderChar(){
   // 机制
   const mc = g.mechCounts || {};
   const mk = Object.keys(mc).sort((a,b)=>mc[b]-mc[a]);
-  h += `<div class="grp"><div class="gt">已装备机制</div><div class="chips">`;
+  h += `<div class="grp"><div class="gt">特效层级（独立成长，不占装备）</div><div class="chips">`;
   if (!mk.length) h += `<span class="chip">无</span>`;
   for (const k of mk) {
     const M = DATA.MECHANICS[k];
@@ -2504,7 +2506,7 @@ function renderChar(){
   // 觉醒
   h += `<div class="grp"><div class="gt">觉醒</div><div class="chips">`;
   if (g.awake) h += `<span class="chip" style="color:#ffd75c;border:1px solid #8a6a2a">★ ${DATA.AWAKEN[g.awake].name}</span>`;
-  else h += `<span class="chip">无（同一机制满 4 件）</span>`;
+  else h += `<span class="chip">无（同一特效达 3 级）</span>`;
   h += `</div></div>`;
 
   // 质变

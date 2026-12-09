@@ -38,6 +38,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #charp .slotrow{display:flex;gap:8px;justify-content:center;padding:4px 0}
 #charp .slot{width:66px;height:66px}
 #charp .sbot{position:absolute;bottom:2px;left:0;right:0;font-size:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+#itemInfo{position:absolute;inset:0;background:rgba(0,0,0,.78);z-index:72;display:none;align-items:center;justify-content:center;padding:20px}
+#itemInfo.show{display:flex}
+#iiCard{width:100%;max-width:345px;background:#14141a;border:1px solid #2a2a34;border-radius:14px;padding:16px;max-height:82%;overflow-y:auto}
+#iiCard .ii-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#iiCard .ii-ico{width:52px;height:52px;border-radius:10px;background:#0e0e13;border:1px solid #26262e;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:0 0 auto}
+#iiCard .ii-ico img{width:44px;height:44px;object-fit:contain}
+#iiCard .ii-nm{font-size:14px;font-weight:700}
+#iiCard .ii-sub{font-size:10.5px;color:#8a8a96;margin-top:2px}
+#iiCard .ii-sec{margin-top:10px;font-size:11px;color:#9a9aa6;line-height:1.6}
+#iiCard .ii-row{display:flex;justify-content:space-between;padding:5px 9px;background:#101016;border-radius:7px;margin-bottom:4px;font-size:11.5px}
+#iiCard .ii-btns{display:flex;gap:8px;margin-top:14px}
+#iiCard button{flex:1;padding:9px;border:0;border-radius:9px;font-size:12px;background:#22222a;color:#bbb}
+#iiCard button.pri{background:#2a4a7a;color:#dceaff}
 #charp .grp{margin-bottom:14px}
 #charp .gt{font-size:10px;color:#5a5a66;letter-spacing:1px;margin-bottom:7px}
 #charp .kv{display:flex;justify-content:space-between;padding:6px 10px;background:#131318;border-radius:8px;margin-bottom:4px;font-size:12px}
@@ -162,6 +175,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <div id="bonds"></div>
 <div id="efftip"></div>
 <div id="charBtn">◈ 角色</div>
+<div id="itemInfo"><div id="iiCard"></div></div>
 <div id="charp">
   <div class="ch"><b>角色属性</b><button id="charClose">关闭</button></div>
   <div class="cbody" id="charBody"></div>
@@ -183,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092150"></script>
+<script src="engine.js?v=202612092200"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -2532,11 +2546,66 @@ function renderChar(){
   h += `</div>`;
 
   document.getElementById('charBody').innerHTML = h;
-  document.querySelectorAll('#charBody .slot').forEach(d => d.onclick = () => {
-    document.getElementById('charp').classList.remove('show');
-    openSlot(d.dataset.slot);
-  });
+  document.querySelectorAll('#charBody .slot').forEach(d => d.onclick = () => showItemInfo(d.dataset.slot));
 }
+/* 装备详情弹层 */
+function showItemInfo(slot){
+  const it = g.gear[slot];
+  const el = document.getElementById('iiCard');
+  const slName = DATA.SLOT_NAME[slot] || slot;
+  const esc2 = v => String(v == null ? '' : v).replace(/"/g, '&quot;');
+  let h = '';
+  if (!it) {
+    h += `<div class="ii-h"><div class="ii-ico" style="font-size:22px;color:#3a3a46">+</div>
+      <div><div class="ii-nm" style="color:#6a6a76">${slName} · 空槽</div>
+      <div class="ii-sub">还没有装备</div></div></div>`;
+  } else {
+    const M = MECH(it.mech);
+    const ico = it.img && ITEM_ICONS[it.img];
+    h += `<div class="ii-h"><div class="ii-ico" style="border-color:${it.color}66">${ico ? `<img src="${ico}">` : `<span style="font-size:20px">${it.icon || '?'}</span>`}</div>
+      <div><div class="ii-nm" style="color:${it.color}">${it.name}</div>
+      <div class="ii-sub">${slName} · ${it.rname || ''}${it.weapon && DATA.WEAPONS[it.weapon] ? ' · ' + DATA.WEAPONS[it.weapon].name : ''}</div></div></div>`;
+    // 机制
+    if (it.mech && M) {
+      const costTxt = M.cost ? Object.keys(M.cost).map(x => ({atk:'攻击',aspeed:'攻速',hp:'生命',range:'射程',speed:'移速',crit:'暴击'}[x]||x) + ' ' + M.cost[x] + '%').join('、') : '';
+      h += `<div class="ii-sec"><div style="color:${MCOL(it.mech)};font-weight:700;margin-bottom:3px">${M.icon} ${M.name}</div>
+        <div>${M.desc || ''}</div>
+        ${costTxt ? `<div style="color:#e08080">代价：${costTxt}</div>` : ''}
+        ${M.up ? `<div style="color:#8a8a96">强化：${M.up.desc}</div>` : ''}</div>`;
+    }
+    // 词条
+    const mods = it.mods || [];
+    if (mods.length) {
+      h += `<div class="ii-sec"><div style="color:#7a7a86;margin-bottom:4px">词条</div>`;
+      for (const m of mods) {
+        const D = DATA.MODS[m.k] || {};
+        h += `<div class="ii-row"><span>${D.icon || ''} ${D.name || m.k} +${m.v}${D.unit || ''}</span><b style="color:#5ce08a">${D.desc ? '' : ''}</b></div>`;
+        if (D.desc) h += `<div style="font-size:10px;color:#6a6a76;padding:0 9px 5px">${D.desc}</div>`;
+      }
+      h += `</div>`;
+    }
+    // 武器技能
+    const sks = slot === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base];
+    if (sks && sks.length) {
+      h += `<div class="ii-sec"><div style="color:#7a7a86;margin-bottom:4px">武器技能</div>`;
+      for (const k of sks) h += `<div class="ii-row"><span>${k.name}</span><b style="color:#8ab4ff">CD ${k.cd}s</b></div>`;
+      h += `</div>`;
+    }
+    // 评分
+    const sc = Math.round(E.itemScore(it, g));
+    h += `<div class="ii-sec" style="display:flex;justify-content:space-between"><span style="color:#7a7a86">综合评分</span><b style="color:#ffd75c">${sc}</b></div>`;
+  }
+  h += `<div class="ii-btns"><button id="iiClose">关闭</button><button class="pri" id="iiChange">${it ? '更换装备' : '去装备'}</button></div>`;
+  el.innerHTML = h;
+  document.getElementById('itemInfo').classList.add('show');
+  document.getElementById('iiClose').onclick = () => document.getElementById('itemInfo').classList.remove('show');
+  document.getElementById('iiChange').onclick = () => {
+    document.getElementById('itemInfo').classList.remove('show');
+    document.getElementById('charp').classList.remove('show');
+    openSlot(slot);
+  };
+}
+
 document.getElementById('charBtn').onclick = () => { renderChar(); document.getElementById('charp').classList.add('show'); };
 document.getElementById('charClose').onclick = () => document.getElementById('charp').classList.remove('show');
 

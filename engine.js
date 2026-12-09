@@ -69,12 +69,12 @@
   /* 机制池：tier 越高越稀有、越强 */
   /* ---- 武器流派：决定攻击形态（核心玩法）---- */
   const WEAPONS = {
-    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:72,  interval:0.58, mult:1.06, desc:'近身扇形连斩，快而稳' },
-    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:84,  interval:0.48, mult:1.02, desc:'360° 旋斩，贴脸清场' },
-    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:250, interval:1.28, mult:4.60, desc:'天降陨石，大范围重击' },
-    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:230, interval:0.96, mult:1.05, desc:'万剑落下，多段覆盖' },
-    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:270, interval:0.70, mult:0.94, desc:'直线飞刀，穿透成排' },
-    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:230, interval:0.60, mult:2.70, desc:'链式闪电，跳 3 目标' }
+    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:58,  interval:0.58, mult:1.06, desc:'近身扇形连斩，快而稳' },
+    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:66,  interval:0.48, mult:1.02, desc:'360° 旋斩，贴脸清场' },
+    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:168, interval:1.28, mult:4.60, desc:'天降陨石，大范围重击' },
+    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:158, interval:0.96, mult:1.05, desc:'万剑落下，多段覆盖' },
+    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:182, interval:0.70, mult:0.94, desc:'直线飞刀，穿透成排' },
+    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:162, interval:0.60, mult:2.70, desc:'链式闪电，跳 3 目标' }
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
 
@@ -395,11 +395,11 @@
   ];
 
   const EKINDS = [
-    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 118, r: 7,  color: '#d4703a', xp: 1 },
-    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 78, r: 13, color: '#6a7a4a', xp: 2 },
-    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 106, r: 10, color: '#7a4a6a', xp: 2 },
-    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 60, r: 17, color: '#6a5a4a', xp: 4 },
-    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 96, r: 12, color: '#4a6a7a', xp: 3 }
+    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 59, r: 7,  color: '#d4703a', xp: 1 },
+    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 39, r: 13, color: '#6a7a4a', xp: 2 },
+    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 53, r: 10, color: '#7a4a6a', xp: 2 },
+    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 30, r: 17, color: '#6a5a4a', xp: 4 },
+    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 48, r: 12, color: '#4a6a7a', xp: 3 }
   ];
 
 
@@ -409,45 +409,45 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 22 },
+      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18 },
       { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1 },
-      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 38 }
+      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30 }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 38, mult: 0.42, knock: 9 },
+      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9 },
       { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12 },
       { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9 }
     ],
     '匕首': [
       { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1 },
       { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4 },
-      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 56 }
+      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46 }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 140, width: 30, mult: 0.65 },
-      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 50, width: 36, mult: 1.3 },
-      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 125, width: 33, mult: 0.8 }
+      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65 },
+      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3 },
+      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8 }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
-      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 165, width: 22, mult: 0.7 },
+      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7 },
       { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5 },
-      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 56, hits: 4, mult: 0.45 }
+      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45 }
     ],
     '火枪': [
       { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1 },
       { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38 },
-      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 180, width: 19, mult: 1.5 }
+      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5 }
     ],
     '法杖': [
-      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 38, mult: 0.8 },
-      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 66, mult: 0.5, slow: 1.6 },
-      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 155, width: 24, mult: 1.5 }
+      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8 },
+      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6 },
+      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5 }
     ],
     '飞刀': [
       { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5 },
       { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4 },
-      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 70, hits: 4, mult: 0.4 }
+      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4 }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -1830,7 +1830,7 @@
       x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, sight: 300 + g.rng() * 90,
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
-      speed: k.speed * (d <= 3 ? 0.82 : 1), r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
+      speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.25
     });
   }

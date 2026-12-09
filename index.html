@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612100720"></script>
+<script src="engine.js?v=202612100715"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1477,6 +1477,54 @@ function draw(){
       ctx.globalAlpha = a; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8;
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    } else if(f.t === 'shard'){
+      // 分裂弹片：从源点飞向目标，带拖尾；到达瞬间再炸命中环
+      const p = 1 - a;
+      const dx = f.x2 - f.x, dy = f.y2 - f.y;
+      const hx = f.x + dx * p, hy = f.y + dy * p;
+      const tp = Math.max(0, p - 0.55);
+      const tx = f.x + dx * tp, ty = f.y + dy * tp;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = a * 0.55; ctx.strokeStyle = f.color; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.globalAlpha = a * 0.3; ctx.strokeStyle = f.color; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.globalAlpha = a * 0.45; ctx.fillStyle = f.color;
+      ctx.beginPath(); ctx.arc(hx, hy, 7, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = a * 0.95; ctx.fillStyle = '#fff6e0';
+      ctx.beginPath(); ctx.arc(hx, hy, 2.8, 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    } else if(f.t === 'arc'){
+      // 弹射闪电：折线在生命前 35% 内从起点延伸到终点，然后整体闪灭
+      const pts = f.segs;
+      if (pts && pts.length > 1){
+        const n = pts.length - 1;
+        const ext = Math.min(1, (1 - a) / 0.35);
+        const upto = ext * n;
+        const fi = Math.floor(upto), ft = upto - fi;
+        const stroke = (w, col, al) => {
+          ctx.globalAlpha = al; ctx.strokeStyle = col; ctx.lineWidth = w;
+          ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i <= fi; i++) ctx.lineTo(pts[i].x, pts[i].y);
+          if (fi < n){
+            const q1 = pts[fi], q2 = pts[fi + 1];
+            ctx.lineTo(q1.x + (q2.x - q1.x) * ft, q1.y + (q2.y - q1.y) * ft);
+          }
+          ctx.stroke();
+        };
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        stroke(8, f.color, a * 0.26);
+        stroke(2.8, f.color, a * 0.9);
+        stroke(1, '#ffffff', a);
+        // 电头
+        const q1 = pts[fi] || pts[0], q2 = pts[fi + 1] || pts[n];
+        const ex = q1.x + (q2.x - q1.x) * ft, ey = q1.y + (q2.y - q1.y) * ft;
+        ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#e8f6ff';
+        ctx.beginPath(); ctx.arc(ex, ey, 3, 0, 6.283); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+      }
     } else if(f.t === 'slash'){
       drawWeaponSlash(f, a);
     } else if(f.t === 'whirl'){
@@ -1996,8 +2044,33 @@ function draw(){
 /* ---------------- HUD ---------------- */
 let lastLogLen = 0;
 let choiceKey = '';
+function showPerks(){
+  const el = document.getElementById('choice');
+  const p = (typeof E !== 'undefined' && E.PERK_BY_ID) ? E.PERK_BY_ID : {};
+  document.getElementById('ctitle').textContent = '选择开局特性';
+  const cs = document.querySelector('#choice .cs');
+  if (cs) cs.textContent = '整局生效，选择后不可更改';
+  document.getElementById('cstats').innerHTML = '';
+  document.getElementById('cskip').style.display = 'none';
+  document.getElementById('ccards').innerHTML = g.perkChoices.map(id => {
+    const k = p[id] || { name: id, icon: '?', color: '#9a9aa6', desc: '', cost: '' };
+    return `<div class="cd" data-perk="${id}" style="border-color:${k.color};box-shadow:0 0 14px ${k.color}55">
+      <div class="ch1"><span style="color:${k.color}">特性</span><span style="color:#8a8a96">全局</span></div>
+      <div class="ic perk-ic" style="color:${k.color}">${k.icon}</div>
+      <div class="nm" style="color:${k.color};font-size:15px">${k.icon} ${k.name}</div>
+      <div class="mn">${k.desc}</div>
+      <div class="mn" style="color:#e08080">代价：${k.cost}</div>
+      <div class="tg"><span style="color:${k.color};border-color:${k.color}">开局三选一</span></div>
+      <div class="cmp" style="color:#7ee0a0">整局生效</div>
+    </div>`;
+  }).join('');
+  el.classList.add('show');
+}
+
 function showChoice(){
+  if (g && g.perkPending) { showPerks(); return; }
   if(!g.choices) return;
+  document.getElementById('cskip').style.display = '';
   const key = g.depth + '|' + g.choices.map(x => x.slot + x.name).join(',');
   const el = document.getElementById('choice');
   if(key === choiceKey){ el.classList.add('show'); return; }
@@ -2175,7 +2248,14 @@ document.getElementById('ccards').addEventListener('click', e => {
   // 点在词条/机制说明标签上时，只看说明，不选卡
   if (e.target.closest('[data-tip]')) return;
   const d = e.target.closest('.cd');
-  if(!d || !g || !g.choices) return;
+  if(!d || !g) return;
+  // 开局特性
+  if (g.perkPending && d.dataset.perk) {
+    E.choosePerk(g, d.dataset.perk);
+    hideChoice();
+    return;
+  }
+  if(!g.choices) return;
   E.chooseItem(g, +d.dataset.i);
   hideChoice();
 });
@@ -2209,6 +2289,11 @@ function updateHud(){
   const bd = document.getElementById('bonds');
   const esc = v => String(v).replace(/"/g, '&quot;');
   const chips = [];
+  // 开局特性（整局生效，永远排最前）
+  if (g.perk && typeof E !== 'undefined' && E.PERK_BY_ID && E.PERK_BY_ID[g.perk]) {
+    const _k = E.PERK_BY_ID[g.perk];
+    chips.push(`<span class="bd" style="border-color:${_k.color};color:${_k.color};font-weight:700" data-tip="${esc(`<b>${_k.icon} 特性 · ${_k.name}</b><br>${_k.desc}<br><span style="color:#e08080">代价：${_k.cost}</span><br><span style="color:#8a8a96">开局选择 · 整局生效</span>`)}">${_k.icon}${_k.name}</span>`);
+  }
   // 传奇（装备上的独特效果，优先展示）
   const _uSeen = new Set();
   for (const sl of DATA.SLOTS) {

@@ -472,11 +472,11 @@
   }
 
   const TUNE = {
-    killsPerStage: 41,
+    killsPerStage: 28,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.185,
-    enemyAtkGrow: 0.115,
+    enemyHpGrow: 0.112,
+    enemyAtkGrow: 0.085,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
     spawnBase: 0.34,
@@ -511,9 +511,50 @@
   };
 
   /* ============================================================
+     开局特性：三选一，整局生效
+     fx 字段直接接入 recalc / spawnAt / rollChoiceRarity / gainXp
+     ============================================================ */
+  const PERKS = [
+    { id: 'berserk', name: '狂怒', icon: '🔥', color: '#ff7a5c',
+      desc: '攻击 +30%，暴击率 +10%', cost: '最大生命 -30%',
+      fx: { atkMul: 1.30, critAdd: 10, hpMul: 0.70 } },
+    { id: 'bulwark', name: '铁壁', icon: '🛡', color: '#6aa8ff',
+      desc: '减伤 +15%，护盾上限 +70%', cost: '攻击 -18%',
+      fx: { drAdd: 15, shieldMul: 1.7, atkMul: 0.82 } },
+    { id: 'swift', name: '疾风', icon: '💨', color: '#6ee8c0',
+      desc: '移速 +25%，攻速 +20%', cost: '射程 -20%',
+      fx: { speedMul: 1.25, aspeedAdd: 20, rangeMul: 0.80 } },
+    { id: 'scholar', name: '学者', icon: '📖', color: '#c9a0ff',
+      desc: '经验 +70%，升级更快', cost: '最大生命 -15%',
+      fx: { xpMul: 1.7, hpMul: 0.85 } },
+    { id: 'gambler', name: '赌徒', icon: '🎲', color: '#ffc85c',
+      desc: '装备品质大幅提升（传奇概率 ×3）', cost: '敌人生命 +18%',
+      fx: { rarityBoost: 1, enemyHpMul: 1.18 } },
+    { id: 'plunder', name: '掠夺', icon: '💎', color: '#ff9ad0',
+      desc: '每层三选一变成四选一', cost: '敌人生命 +25%',
+      fx: { choiceBonus: 1, enemyHpMul: 1.25 } }
+  ];
+  const PERK_BY_ID = {};
+  for (const _pk of PERKS) PERK_BY_ID[_pk.id] = _pk;
+
+  /* ============================================================
      机制执行器（解释器模式）
      ctx = { g, target, dmg, power, crit }
      ============================================================ */
+  /* 生成闪电折线点（起点/终点 + 中间抖动） */
+  function makeBolt(a, b, segs, amp){
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const pts = [];
+    for (let i = 0; i <= segs; i++){
+      const t = i / segs;
+      const j = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * amp;
+      pts.push({ x: a.x + dx * t + nx * j, y: a.y + dy * t + ny * j });
+    }
+    return pts;
+  }
+
   const EXEC = {
     split(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
@@ -526,9 +567,9 @@
       const mutSplit = g.mut && g.mut.has('split') && !ctx.mutLv;
       for (let i = 0; i < n && i < others.length; i++) {
         dealDamage(g, others[i], ctx.dmg * 0.60 * ctx.power);
-        // 弹片视觉：从主目标飞向被弹射目标（让玩家看到"为什么远处怪掉血"）
-        pushFx(g, { t: 'line', x: ctx.target.x, y: ctx.target.y, x2: others[i].x, y2: others[i].y, color: '#ffd08a', life: 0.15, max: 0.15 });
-        pushFx(g, { t: 'ring', x: others[i].x, y: others[i].y, color: '#ffd08a', life: 0.18, max: 0.18, r: (others[i].r || 10) * 1.5 });
+        // 弹片视觉：一片碎刃从主目标飞向分裂目标，到达时才炸开命中环
+        pushFx(g, { t: 'shard', x: ctx.target.x, y: ctx.target.y, x2: others[i].x, y2: others[i].y,
+                    color: '#ffd08a', life: 0.17, max: 0.17, hitR: (others[i].r || 10) * 1.5 });
         // 质变·万箭：弹片再分裂一次
         if (mutSplit && others[i] && others[i].hp > 0) {
           EXEC.split(g, { target: others[i], dmg: ctx.dmg * 0.55, power: ctx.power * 0.8, bonus: 0, mutLv: 1 });
@@ -556,7 +597,8 @@
         if (!next || nd > 260 || !inViewOf(g, next, 40)) break;
         hit.add(next);
         dealDamage(g, next, dmg * ctx.power);
-        pushFx(g, { t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
+        pushFx(g, { t: 'arc', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff',
+                    life: 0.26, max: 0.26, makeSegs: () => makeBolt(cur, next, 5, Math.min(26, nd * 0.18)), hitR: (next.r || 10) * 1.2 });
         // 雷动：每次弹射命中都累积连击
         if (g.syn.has('chainCombo') && g.res.comboMax > 0) EXEC.combo(g, { power: ctx.power, dmg: ctx.dmg, bonus: 0 });
         // 雷链：引爆落点附近地雷
@@ -579,7 +621,7 @@
       const p = g.player;
       const ang = Math.atan2(ctx.target.y - p.y, ctx.target.x - p.x);
       const maxPierce = g.awake === 'pierce' ? 6 : 3;   // 限制贯穿目标数，避免密集层无限放大
-      let pierced = 0;
+      let pierced = 0, far = null, farD = -1;
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === ctx.target) continue;
         if (pierced >= maxPierce) break;
@@ -588,11 +630,16 @@
         if (da < 0.42 && dist(e, p) <= p.range + 20) {
           pierced++;
           dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.86) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
+          pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8ab4ff', life: 0.16, max: 0.16, r: (e.r || 10) * 1.25 });
+          const dd = dist(e, p);
+          if (dd > farD) { farD = dd; far = e; }
           if (g.syn.has('pierceMine')) g.mines.push({ x: e.x, y: e.y, dmg: ctx.dmg * 0.8 * ctx.power, life: 5, armed: 0.3 });
           // 裂空：穿透命中的敌人也会分裂
           if (g.syn.has('pierceSplit') && e.hp > 0) EXEC.split(g, { target: e, dmg: ctx.dmg * 0.5, power: ctx.power * 0.6, bonus: 0 });
         }
       }
+      // 贯穿光束：从玩家射到最远命中点，让"一枪穿一排"看得见
+      if (far) pushFx(g, { t: 'line', x: p.x, y: p.y, x2: far.x, y2: far.y, color: '#8ab4ff', life: 0.16, max: 0.16 });
     },
     lifesteal(g, ctx) {
       const rate = 0.045 + (ctx.bonus || 0) + (g.up.master === 'berserker' ? 0.12 : 0);
@@ -794,8 +841,9 @@
   /* ---- 肉鸽三选一：每层通关后从 3 件候选里挑 1 件 ---- */
   function rollChoiceRarity(g) {
     const d = g.depth, r = g.rng();
-    const leg = Math.min(0.32, 0.02 + d * 0.012);
-    const rare = Math.min(0.56, 0.20 + d * 0.018);
+    const boost = (g.perkFx && g.perkFx.rarityBoost) || 0;
+    const leg = Math.min(0.55, (0.02 + d * 0.012) * (boost ? 3 : 1));
+    const rare = Math.min(0.70, (0.20 + d * 0.018) * (boost ? 1.5 : 1));
     if (r < leg) return 3;
     if (r < leg + rare) return 2;
     if (r < leg + rare + 0.30) return 1;
@@ -974,6 +1022,22 @@
     addLog(g, '跳过选择');
     return true;
   }
+  // 选择开局特性 → 应用并进入首个装备三选一
+  function choosePerk(g, id) {
+    const pk = PERK_BY_ID[id];
+    if (!pk) return;
+    g.perk = id;
+    g.perkFx = pk.fx;
+    g.perkPending = false;
+    g.perkChoices = null;
+    g.choosing = false;
+    g.paused = false;
+    recalc(g);
+    g.player.hp = g.player.maxHp;
+    addLog(g, `特性 · ${pk.name}`);
+    openChoices(g, 'start');
+  }
+
   function openChoices(g, mode) {
     g.choices = makeChoices(g, mode);
     g.choosing = true;
@@ -1232,6 +1296,15 @@
     atk *= atkMult;
     // 联动：每个 +8% 攻击
     if (g.syn && g.syn.size) atk *= (1 + g.syn.size * 0.08);
+    // 开局特性
+    const pkf = g.perkFx || {};
+    if (pkf.atkMul) atk *= pkf.atkMul;
+    if (pkf.hpMul) hp *= pkf.hpMul;
+    if (pkf.critAdd) crit += pkf.critAdd;
+    if (pkf.speedMul) speed *= pkf.speedMul;
+    if (pkf.aspeedAdd) aspeed += pkf.aspeedAdd;
+    if (pkf.rangeMul) range *= pkf.rangeMul;
+    if (pkf.drAdd) dr += pkf.drAdd;
     p.atk = Math.round(atk);
     p.maxHp = Math.round(hp);
     // 暴击率溢出转暴伤（鼓励配比，而不是无脑堆一个）
@@ -1292,7 +1365,7 @@
     g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
     if (!g.res.comboMax) g.res.combo = 0;
     const shieldGrow = 1 + (g.level - 1) * 0.16;   // 护盾上限随等级成长，不再是死数 40
-    g.res.shieldMax = (mc0.shield || 0) > 0 ? Math.round(TUNE.shieldMax * (1 + u.shieldBonus) * shieldGrow) : 0;
+    g.res.shieldMax = (mc0.shield || 0) > 0 ? Math.round(TUNE.shieldMax * (1 + u.shieldBonus) * shieldGrow * ((g.perkFx && g.perkFx.shieldMul) || 1)) : 0;
     if (g.syn.has('summonShield') && g.res.shieldMax > 0) g.res.shieldMax *= 1.6;   // 共生
     if (!g.res.shieldMax) g.res.shield = 0;
     return p;
@@ -1678,7 +1751,7 @@
         const nhp = Math.max(1, e.maxHp * 0.34);
         g.enemies.push({
           x: e.x + Math.cos(a2) * off, y: e.y + Math.sin(a2) * off,
-          homeX: e.x, homeY: e.y, aggro: true, _rush: false, sight: 320,
+          homeX: e.x, homeY: e.y, aggro: false, _rush: false, sight: 150,
           wanderT: g.rng() * 2, wanderA: g.rng() * 6.283,
           hp: nhp, maxHp: nhp, atk: e.atk * 0.62,
           speed: e.speed * 1.15, r: e.r * 0.68, color: e.color, xp: e.xp * 0.45,
@@ -1835,12 +1908,12 @@
   }
 
   // 无头模拟时可关闭特效（不影响随机序列与数值）
-  function pushFx(g, o) { if (g && g.noFx) return; g.fx.push(o); }
+  function pushFx(g, o) { if (g && g.noFx) return; if (o.makeSegs) { o.segs = o.makeSegs(); o.makeSegs = null; } g.fx.push(o); }
 
   function addLog(g, t) { g.log.push(t); if (g.log.length > 30) g.log.shift(); }
 
   function gainXp(g, n) {
-    g.xp += Math.round(n * (g.up.xpMult || 1));
+    g.xp += Math.round(n * (g.up.xpMult || 1) * ((g.perkFx && g.perkFx.xpMul) || 1));
     while (g.xp >= g.xpNeed) {
       g.xp -= g.xpNeed; g.level++;
       g.xpNeed = Math.round(g.xpNeed * TUNE.xpNeedGrow);
@@ -1875,11 +1948,17 @@
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
       over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0, mut: new Set(),
-      bonds: [], mechCounts: {}, mechLv: {}, log: []   // mechLv：机制层级（1~5），特效独立成长，不再附在装备上
+      bonds: [], mechCounts: {}, mechLv: {}, log: [],   // mechLv：机制层级（1~5），特效独立成长，不再附在装备上
+      perk: null, perkFx: null, perkPending: true, perkChoices: null
     };
     recalc(g);
     g.player.hp = g.player.maxHp;
-    openChoices(g, 'start');
+    // 开局先选特性（三选一），选完再进入首个装备三选一
+    const pool = PERKS.slice();
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(g.rng() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    g.perkChoices = pool.slice(0, 3).map(x => x.id);
+    g.choosing = true;
+    g.paused = true;
     return g;
   }
 
@@ -1899,12 +1978,12 @@
     const late = Math.max(0, d - 16) * 0.0105;   // 后期陡增：放大"会不会选装备"的差距
     const rm = g.routeMod;
     const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
-      x: ex, y: ey, homeX: ex, homeY: ey, aggro: true, _rush: true, sight: 300 + g.rng() * 90,
+      x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, _rush: false, sight: 145 + g.rng() * 45,
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
@@ -1970,7 +2049,7 @@
         else k = pool[Math.floor(g.rng() * pool.length)];
       }
       const ang = baseAng + (g.rng() - 0.5) * 0.9;
-      const dd = offscreenDist(g, ang, 26 + g.rng() * 80);
+      const dd = 205 + g.rng() * 95;   // 生成在视野内偏远处，玩家要主动过去
       spawnAt(g, k, ang, dd);
     }
   }
@@ -1983,7 +2062,7 @@
     const late = Math.max(0, d - 16) * 0.0105;
     const rm = g.routeMod;
     const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = offscreenDist(g, ang, 30);
@@ -2013,11 +2092,11 @@
 
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
-    const cap = (g.depth <= 3 ? 24 : 115) + g.depth * 8;   // 怪慢→靠数量包围：4 层起上限 115+层数×8
+    const cap = (g.depth <= 3 ? 20 : 42) + g.depth * 3;   // 怪物不再主动扑上来，同屏数量要收敛
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
       g.spawnTimer = g.depth <= 3
-        ? 0.85 + g.depth * 0.08                      // 前 3 层慢刷：0.93 / 1.01 / 1.09s
-        : Math.max(0.26, 0.13 + g.depth * 0.016);    // 4 层起刷得更密（怪慢，靠数量包围）
+        ? 0.95 + g.depth * 0.08
+        : Math.max(0.22, 0.14 + g.depth * 0.010);   // 玩家要主动找怪，刷怪节奏中等
       spawnWave(g);
     }
 
@@ -2411,8 +2490,10 @@
       // 视野激活：玩家走进范围才追；跑远则脱战回归
       if (e.boss) e.aggro = true;
       else {
-        if (!e.aggro && d < (e.sight || 300)) e.aggro = true;
-        else if (e.aggro && d > 760) e.aggro = false;
+        // 怪物守在自己的区域：玩家走进警戒范围才反应，追出太远就回巢
+        const homeD = Math.hypot((e.homeX ?? e.x) - e.x, (e.homeY ?? e.y) - e.y);
+        if (!e.aggro && d < (e.sight || 150)) e.aggro = true;
+        else if (e.aggro && (d > 430 || homeD > 260)) e.aggro = false;
       }
       if (e.aggro) {
         // 视野外快速接近：出屏生成后不会让玩家干等
@@ -2594,7 +2675,12 @@
         f.vx *= 0.9; f.vy *= 0.9;
         if (f.t === 'bit') f.vy += 260 * dt;
       }
-      if (f.life <= 0) g.fx.splice(i, 1);
+      if (f.life <= 0) {
+        if ((f.t === 'shard' || f.t === 'arc') && f.hitR){
+          pushFx(g, { t: 'ring', x: f.x2, y: f.y2, color: f.color, life: 0.18, max: 0.18, r: f.hitR });
+        }
+        g.fx.splice(i, 1);
+      }
     }
     if (g.fx.length > 260) g.fx.splice(0, g.fx.length - 260);
     // 震动衰减
@@ -2789,6 +2875,7 @@
       g.killsNeed = Math.max(6, Math.round(g.killsNeed * 0.7));
       g.routeMod = { hp: 1.5, atk: 1.35 };
     }
+    if (g.perkFx && g.perkFx.choiceBonus) g.choiceBonus = (g.choiceBonus || 0) + g.perkFx.choiceBonus;
     addLog(g, `深度 ${g.depth}`);
     openChoices(g);
   }
@@ -2818,7 +2905,7 @@
   return {
     DATA: { MODS, RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
-    newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
+    newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier, weaponKind, WEAPON_KIND,
     makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS

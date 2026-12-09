@@ -305,6 +305,10 @@ function chooseByStrategy(g, mode) {
 function runOne(seed, mode) {
   const g = E.newGame(seed);
   g.noFx = true;   // 模拟不需要特效，显著提速
+  // 开局特性：按种子确定性选择（模拟"玩家选一个"）
+  if (g.perkPending && g.perkChoices && g.perkChoices.length) {
+    E.choosePerk(g, g.perkChoices[seed % g.perkChoices.length]);
+  }
   const smart = mode !== 'dumb';
   if (mode === 'smart') {
     g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;

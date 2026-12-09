@@ -518,6 +518,9 @@
       const mutSplit = g.mut && g.mut.has('split') && !ctx.mutLv;
       for (let i = 0; i < n && i < others.length; i++) {
         dealDamage(g, others[i], ctx.dmg * 0.72 * ctx.power);
+        // 弹片视觉：从主目标飞向被弹射目标（让玩家看到"为什么远处怪掉血"）
+        pushFx(g, { t: 'line', x: ctx.target.x, y: ctx.target.y, x2: others[i].x, y2: others[i].y, color: '#ffd08a', life: 0.15, max: 0.15 });
+        pushFx(g, { t: 'ring', x: others[i].x, y: others[i].y, color: '#ffd08a', life: 0.18, max: 0.18, r: (others[i].r || 10) * 1.5 });
         // 质变·万箭：弹片再分裂一次
         if (mutSplit && others[i] && others[i].hp > 0) {
           EXEC.split(g, { target: others[i], dmg: ctx.dmg * 0.55, power: ctx.power * 0.8, bonus: 0, mutLv: 1 });
@@ -1943,7 +1946,10 @@
     if (g.tickTimer >= 3) {
       g.tickTimer -= 3;
       const near = nearestEnemy(g);
-      if (near) triggerMechs(g, 'onTick', near, p.atk, false);
+      if (near) {
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9ac0ff', life: 0.32, max: 0.32, r: 36 });
+        triggerMechs(g, 'onTick', near, p.atk, false);
+      }
     }
 
     /* --- 掉落物寿命 + 拾取 --- */
@@ -2398,6 +2404,7 @@
       if (s.cd <= 0 && td < 90) {
         s.cd = 0.8;
         const d = dealDamage(g, tgt, s.dmg);
+        pushFx(g, { t: 'line', x: s.x, y: s.y, x2: tgt.x, y2: tgt.y, color: '#c0a8ff', life: 0.12, max: 0.12 });
         // 血契：召唤物伤害吸血
         if (g.syn && g.syn.has('bloodPact')) {
           g.player.hp = Math.min(g.player.maxHp, g.player.hp + Math.max(1, Math.round(d * 0.06)));
@@ -2565,6 +2572,7 @@
         for (const e of g.enemies.slice()) {
           if (e && e.hp > 0 && dist(e, p) <= 70) dealDamage(g, e, r.thorns);
         }
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0a05c', life: 0.3, max: 0.3, r: 70 });
       }
     }
     // 传说：荆棘甲（受击反弹）

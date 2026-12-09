@@ -180,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092155"></script>
+<script src="engine.js?v=202612092202"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -836,7 +836,7 @@ function draw(){
   ctx.translate(VIEW_W/2 - cam.x + shx, VIEW_H/2 - cam.y + shy);
 
   // ---- 背景层缓存：地砖/装饰只在相机大幅移动时重绘一次 ----
-  if (!window.__bgOff) drawBgLayer(VIEW_W, VIEW_H);
+  if(!window.__bgOff) drawBgLayer(VIEW_W, VIEW_H);
 
   // ---- 视野裁剪：屏幕外的对象不参与绘制（后期怪多时省下大量开销）----
   const vL = cam.x - VIEW_W/2 - 140, vR = cam.x + VIEW_W/2 + 140;
@@ -875,20 +875,29 @@ function draw(){
     ctx.globalAlpha = 1;
   }
 
-  // 敌人
-  for(const e of (window.__noEn ? [] : g.enemies)){
+  const normBars = [], bossBars = [];
+  // 敌人：影子先统一批量绘制（一次 fill，避免逐怪切换状态）
+  {
+    ctx.beginPath();
+    for (const e of g.enemies) {
+      if (e.x < eL || e.x > eR || e.y < eT || e.y > eB) continue;
+      if (e._sc === undefined) e._sc = 0.88 + hash2(e.x|0, e.y|0) * 0.28;
+      const sp0 = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
+      const er0 = e.r * e._sc * (0.4 + 0.6 * sp0);
+      e._er = er0;
+      ctx.ellipse(e.x, e.y + er0*(e.boss?1.9:1.75), er0*1.05, er0*0.38, 0, 0, 6.283);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,.42)';
+    ctx.fill();
+  }
+  for(const e of g.enemies){
     if (e.x < eL || e.x > eR || e.y < eT || e.y > eB) continue;
     // 出生缩放
     const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
     // 体型随机：同类怪也有大小差异（首次渲染时固定，避免抖动）
     if (e._sc === undefined) e._sc = 0.88 + hash2(e.x|0, e.y|0) * 0.28;
-    const er = e.r * e._sc * (0.4 + 0.6 * sp);
+    const er = e._er !== undefined ? e._er : (e.r * e._sc * (0.4 + 0.6 * sp));
     const kind = e._k || (e._k = enemyKind(e));
-    // 影子不随朝向旋转
-    if (!window.__simpleEn) {
-    ctx.fillStyle = 'rgba(0,0,0,.42)';
-    ctx.beginPath(); ctx.ellipse(e.x, e.y + er*(e.boss?1.9:1.75), er*1.05, er*0.38, 0, 0, 6.283); ctx.fill();
-    }
     // 未激活（待机）的怪画得更暗，表示还没发现玩家
     const idle = !e.aggro && !e.boss;
     ctx.globalAlpha = idle ? 0.55 : 1;
@@ -901,7 +910,7 @@ function draw(){
     if (e.flash > 0) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; }
     enemyShape(kind, er, e.flash, g.time, e);
     ctx.shadowBlur = 0;
-    if (!window.__simpleEn) enemyEyes(kind, er);
+    enemyEyes(kind, er);
     // 受击冲击环
     if (e.flash > 0) {
       ctx.strokeStyle = 'rgba(255,255,255,' + Math.min(0.75, e.flash * 4) + ')';
@@ -934,8 +943,7 @@ function draw(){
     }
     if (e.r >= 10) {
       const w = er*2;
-      ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(e.x-er-1, e.y-er-9, w+2, 5);
-      ctx.fillStyle = e.boss ? '#e8503a' : '#c0392b'; ctx.fillRect(e.x-er, e.y-er-8, w*Math.max(0, e.hp/e.maxHp), 3);
+      (e.boss ? bossBars : normBars).push([e.x-er, e.y-er-8, w, Math.max(0, e.hp/e.maxHp)]);
       if (e.boss) {
         ctx.strokeStyle = 'rgba(255,90,60,.5)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(e.x, e.y, er+5, 0, 6.283); ctx.stroke();
@@ -943,6 +951,24 @@ function draw(){
         ctx.fillText('层主', e.x, e.y - er - 13);
       }
     }
+  }
+
+  // 血条批量绘制（底色一次、血量一次，省下逐怪的状态切换）
+  if (normBars.length) {
+    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.beginPath();
+    for (const b of normBars) ctx.rect(b[0]-1, b[1]-1, b[2]+2, 5);
+    ctx.fill();
+    ctx.fillStyle = '#c0392b'; ctx.beginPath();
+    for (const b of normBars) ctx.rect(b[0], b[1], b[2]*b[3], 3);
+    ctx.fill();
+  }
+  if (bossBars.length) {
+    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.beginPath();
+    for (const b of bossBars) ctx.rect(b[0]-1, b[1]-1, b[2]+2, 5);
+    ctx.fill();
+    ctx.fillStyle = '#e8503a'; ctx.beginPath();
+    for (const b of bossBars) ctx.rect(b[0], b[1], b[2]*b[3], 3);
+    ctx.fill();
   }
 
   // 地雷
@@ -1059,7 +1085,7 @@ function draw(){
   // 特效（后期特效堆积时只画最新的 FX_DRAW_CAP 个，避免绘制开销爆炸）
   const FX_DRAW_CAP = 80;
   const fxStart = Math.max(0, g.fx.length - FX_DRAW_CAP);
-  for (let fi = (window.__noFx ? g.fx.length : fxStart); fi < g.fx.length; fi++) {
+  for (let fi = fxStart; fi < g.fx.length; fi++) {
     const f = g.fx[fi];
     if (f.x < vL || f.x > vR || f.y < vT || f.y > vB) continue;
     const a = f.life/f.max;
@@ -2025,13 +2051,12 @@ function renderSkillbar(){
   }
 }
 
-let gearSig = null;
+let gearRefs = null;
 function renderGear(){
   const refs = DATA.SLOTS.map(sl => g.gear[sl]);
   const cnts = DATA.SLOTS.map(sl => g.pool[sl].length);
-  const sig = refs.map((r, i) => (r ? (r.__sig || (r.__sig = r.name + r.color + (r.mech || '') + (r.unique || ''))) : '-') + ':' + cnts[i]).join('|');
-  if (sig === gearSig) return;
-  gearSig = sig;
+  if (gearRefs && refs.every((r, i) => r === gearRefs[i][0]) && cnts.every((c, i) => c === gearRefs[i][1])) return;
+  gearRefs = refs.map((r, i) => [r, cnts[i]]);
   const el = document.getElementById('gear');
   el.innerHTML = DATA.SLOTS.map(sl => {
     const it = g.gear[sl];

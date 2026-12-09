@@ -180,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092112"></script>
+<script src="engine.js?v=202612092138"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -194,8 +194,14 @@ const MECH = k => (k && DATA.MECHANICS[k]) || NO_MECH;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = Math.min(2, devicePixelRatio || 1);
 function resize(){ W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR;
-  cv.style.width = W+'px'; cv.style.height = H+'px'; ctx.setTransform(DPR,0,0,DPR,0,0); }
-addEventListener('resize', resize); resize();
+  cv.style.width = W+'px'; cv.style.height = H+'px'; ctx.setTransform(DPR,0,0,DPR,0,0); syncView(); }
+// 把可视范围告诉引擎：怪物只在屏幕外生成
+function syncView(){
+  if (!g) return;
+  const vw = W / ZOOM, vh = H / ZOOM;
+  g.view = { hw: vw / 2, up: vh / 2 + CAM_UP, down: vh / 2 - CAM_UP };
+}
+addEventListener('resize', resize);
 
 /* ---------------- 虚拟摇杆：左半屏拖动 ---------------- */
 const stick = { on: false, ox: 0, oy: 0, kx: 0, ky: 0 };
@@ -766,6 +772,54 @@ function enemyEyes(kind, er){
   }
 }
 
+let bgCv = null, bgCx = null, bgOx = 0, bgOy = 0, bgW = 0, bgH = 0;
+function drawBgLayer(vw, vh){
+  const G = 120;
+  const needW = vw + G*4, needH = vh + G*4;
+  const ox = Math.floor((cam.x - needW/2)/G)*G;
+  const oy = Math.floor((cam.y - needH/2)/G)*G;
+  const w = Math.ceil(needW/G)*G, h = Math.ceil(needH/G)*G;
+  if (!bgCv) { bgCv = document.createElement('canvas'); bgCx = bgCv.getContext('2d'); }
+  if (ox !== bgOx || oy !== bgOy || w !== bgW || h !== bgH) {
+    bgOx = ox; bgOy = oy; bgW = w; bgH = h;
+    bgCv.width = w; bgCv.height = h;
+    const c = bgCx;
+    c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h);
+    c.translate(-ox, -oy);
+    const x0 = ox/G, x1 = (ox+w)/G, y0 = oy/G, y1 = (oy+h)/G;
+    for(let gx=x0; gx<x1; gx++) for(let gy=y0; gy<y1; gy++){
+      c.fillStyle = ((gx+gy)&1) ? '#0a0a0d' : '#0d0d11';
+      c.fillRect(gx*G, gy*G, G, G);
+    }
+    c.strokeStyle = '#131318'; c.lineWidth = 1; c.beginPath();
+    for(let x=x0*G; x<=x1*G; x+=G){ c.moveTo(x, y0*G); c.lineTo(x, y1*G); }
+    for(let y=y0*G; y<=y1*G; y+=G){ c.moveTo(x0*G, y); c.lineTo(x1*G, y); }
+    c.stroke();
+    for(let gx=x0; gx<x1; gx++) for(let gy=y0; gy<y1; gy++){
+      const hh = hash2(gx, gy); if(hh < 0.44) continue;
+      const px = gx*G + hash2(gx+71, gy+13)*G, py = gy*G + hash2(gx+29, gy+97)*G;
+      const tt = hash2(gx+5, gy+7);
+      if(tt < 0.30){
+        const rr = 4 + hash2(gx+3, gy+11)*6;
+        c.fillStyle = '#1b1b22'; c.beginPath(); c.ellipse(px, py, rr, rr*0.78, hash2(gx,gy)*3, 0, 6.283); c.fill();
+        c.fillStyle = '#25252d'; c.beginPath(); c.ellipse(px-rr*0.2, py-rr*0.25, rr*0.5, rr*0.34, 0, 0, 6.283); c.fill();
+      } else if(tt < 0.62){
+        c.strokeStyle = '#1a291d'; c.lineWidth = 1.6;
+        for(let k=0;k<4;k++){ const a = -1.2 + k*0.35 + hash2(gx+k,gy)*0.4;
+          c.beginPath(); c.moveTo(px+k*2-3, py);
+          c.quadraticCurveTo(px+k*2-3+Math.cos(a)*6, py-8, px+k*2-3+Math.cos(a)*10, py-13); c.stroke(); }
+      } else if(tt < 0.82){
+        c.strokeStyle = '#14141a'; c.lineWidth = 1.4; c.beginPath();
+        c.moveTo(px-10, py); c.lineTo(px-3, py+4); c.lineTo(px+4, py-2); c.lineTo(px+11, py+5); c.stroke();
+      } else {
+        c.fillStyle = 'rgba(90,20,26,.28)';
+        c.beginPath(); c.ellipse(px, py, 7+hash2(gx+9,gy)*6, 4+hash2(gx,gy+9)*4, 0, 0, 6.283); c.fill();
+      }
+    }
+  }
+  ctx.drawImage(bgCv, bgOx, bgOy, bgW, bgH);
+}
+
 function draw(){
   ctx.fillStyle = '#08080a'; ctx.fillRect(0,0,W,H);
   const p = g.player;
@@ -781,43 +835,16 @@ function draw(){
   ctx.scale(ZOOM, ZOOM);
   ctx.translate(VIEW_W/2 - cam.x + shx, VIEW_H/2 - cam.y + shy);
 
-  const G = 120;
-  const x0 = Math.floor((cam.x - VIEW_W/2)/G)-1, x1 = Math.ceil((cam.x + VIEW_W/2)/G)+1;
-  const y0 = Math.floor((cam.y - VIEW_H/2)/G)-1, y1 = Math.ceil((cam.y + VIEW_H/2)/G)+1;
+  // ---- 背景层缓存：地砖/装饰只在相机大幅移动时重绘一次 ----
+  drawBgLayer(VIEW_W, VIEW_H);
 
-  for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
-    ctx.fillStyle = ((gx+gy)&1) ? '#0a0a0d' : '#0d0d11';
-    ctx.fillRect(gx*G, gy*G, G, G);
-  }
-  ctx.strokeStyle = '#131318'; ctx.lineWidth = 1; ctx.beginPath();
-  for(let x=x0*G; x<=x1*G; x+=G){ ctx.moveTo(x, y0*G); ctx.lineTo(x, y1*G); }
-  for(let y=y0*G; y<=y1*G; y+=G){ ctx.moveTo(x0*G, y); ctx.lineTo(x1*G, y); }
-  ctx.stroke();
-
-  for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
-    const h = hash2(gx, gy); if(h < 0.44) continue;
-    const px = gx*G + hash2(gx+71, gy+13)*G, py = gy*G + hash2(gx+29, gy+97)*G;
-    const tt = hash2(gx+5, gy+7);
-    if(tt < 0.30){
-      const rr = 4 + hash2(gx+3, gy+11)*6;
-      ctx.fillStyle = '#1b1b22'; ctx.beginPath(); ctx.ellipse(px, py, rr, rr*0.78, hash2(gx,gy)*3, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#25252d'; ctx.beginPath(); ctx.ellipse(px-rr*0.2, py-rr*0.25, rr*0.5, rr*0.34, 0, 0, 6.283); ctx.fill();
-    } else if(tt < 0.62){
-      ctx.strokeStyle = '#1a291d'; ctx.lineWidth = 1.6;
-      for(let i=0;i<4;i++){ const a = -1.2 + i*0.35 + hash2(gx+i,gy)*0.4;
-        ctx.beginPath(); ctx.moveTo(px+i*2-3, py);
-        ctx.quadraticCurveTo(px+i*2-3+Math.cos(a)*6, py-8, px+i*2-3+Math.cos(a)*10, py-13); ctx.stroke(); }
-    } else if(tt < 0.82){
-      ctx.strokeStyle = '#14141a'; ctx.lineWidth = 1.4; ctx.beginPath();
-      ctx.moveTo(px-10, py); ctx.lineTo(px-3, py+4); ctx.lineTo(px+4, py-2); ctx.lineTo(px+11, py+5); ctx.stroke();
-    } else {
-      ctx.fillStyle = 'rgba(90,20,26,.28)';
-      ctx.beginPath(); ctx.ellipse(px, py, 7+hash2(gx+9,gy)*6, 4+hash2(gx,gy+9)*4, 0, 0, 6.283); ctx.fill();
-    }
-  }
+  // ---- 视野裁剪：屏幕外的对象不参与绘制（后期怪多时省下大量开销）----
+  const vL = cam.x - VIEW_W/2 - 140, vR = cam.x + VIEW_W/2 + 140;
+  const vT = cam.y - VIEW_H/2 - 140, vB = cam.y + VIEW_H/2 + 140;
 
   // 掉落物（地上，需要走过去捡）
   for(const d of g.drops){
+    if (d.x < vL || d.x > vR || d.y < vT || d.y > vB) continue;
     const fade = d.life < 3 ? (Math.sin(g.time*14)*0.5+0.5)*0.9+0.1 : 1;
     const s2 = 1 + Math.sin(g.time*4 + d.bob)*0.12;
     ctx.save();
@@ -848,6 +875,7 @@ function draw(){
 
   // 敌人
   for(const e of g.enemies){
+    if (e.x < vL || e.x > vR || e.y < vT || e.y > vB) continue;
     // 出生缩放
     const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
     // 体型随机：同类怪也有大小差异（首次渲染时固定，避免抖动）
@@ -915,6 +943,7 @@ function draw(){
 
   // 地雷
   for(const m of g.mines){
+    if (m.x < vL || m.x > vR || m.y < vT || m.y > vB) continue;
     ctx.fillStyle = 'rgba(255,128,64,' + (m.armed>0?0.35:0.8) + ')';
     ctx.beginPath(); ctx.arc(m.x, m.y, 6, 0, 6.283); ctx.fill();
     ctx.strokeStyle = 'rgba(255,160,80,.6)'; ctx.lineWidth = 1;
@@ -922,6 +951,7 @@ function draw(){
   }
   // 召唤物
   for(const sm of g.summons){
+    if (sm.x < vL || sm.x > vR || sm.y < vT || sm.y > vB) continue;
     ctx.fillStyle = 'rgba(185,160,240,.85)';
     ctx.beginPath(); ctx.arc(sm.x, sm.y, sm.r, 0, 6.283); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.5)';
@@ -1024,6 +1054,7 @@ function draw(){
 
   // 特效
   for(const f of g.fx){
+    if (f.x < vL || f.x > vR || f.y < vT || f.y > vB) continue;
     const a = f.life/f.max;
     if(f.t === 'text'){
       const k = Math.min(1, a * 1.7);
@@ -1874,6 +1905,7 @@ document.getElementById('cskip').addEventListener('click', () => {
   hideChoice();
 });
 
+let lastBondsHtml = null;
 function updateHud(){
   const p = g.player;
   document.getElementById('hp').style.width = Math.max(0, Math.min(100, (p.maxHp > 0 ? p.hp/p.maxHp*100 : 0))) + '%';
@@ -1934,7 +1966,8 @@ function updateHud(){
   }
   if (cMax > 0) chips.push(`<span class="bd" style="background:#2a2410;border-color:#8a6a2a;color:#ffd75c" data-tip="${esc(`<b>连击 ${cCur} / ${cMax}</b><br>命中时累积连击层数，满层提供额外伤害<br><span style="color:#8a8a96">连击来源：连击机制 / 雷动协同等</span>`)}">连击 ${cCur}/${cMax}</span>`);
   if (r.shieldMax > 0) chips.push(`<span class="bd" style="background:#101a2a;border-color:#3a5a8a;color:#8ab4ff" data-tip="${esc(`<b>护盾 ${fin(r.shield)} / ${fin(r.shieldMax)}</b><br>优先吸收伤害；护盾机制命中时回复上限的 18%<br><span style="color:#8a8a96">上限随等级成长</span>`)}">⛨${fin(r.shield)}</span>`);
-  bd.innerHTML = chips.join('');
+  const bondsHtml = chips.join('');
+  if (bondsHtml !== lastBondsHtml) { lastBondsHtml = bondsHtml; bd.innerHTML = bondsHtml; }
 
   // 日志
   const lg = document.getElementById('log');
@@ -1985,7 +2018,13 @@ function renderSkillbar(){
   }
 }
 
+let gearSig = null;
 function renderGear(){
+  const refs = DATA.SLOTS.map(sl => g.gear[sl]);
+  const cnts = DATA.SLOTS.map(sl => g.pool[sl].length);
+  const sig = refs.map((r, i) => (r ? (r.__sig || (r.__sig = r.name + r.color + (r.mech || '') + (r.unique || ''))) : '-') + ':' + cnts[i]).join('|');
+  if (sig === gearSig) return;
+  gearSig = sig;
   const el = document.getElementById('gear');
   el.innerHTML = DATA.SLOTS.map(sl => {
     const it = g.gear[sl];
@@ -2279,6 +2318,7 @@ document.getElementById('charClose').onclick = () => document.getElementById('ch
 /* ---------------- 启动 ---------------- */
 function restart(){
   g = E.newGame((Date.now() ^ (Math.random()*1e9)) >>> 0);
+  syncView();
   cam.x = g.player.x; cam.y = g.player.y - CAM_UP;
   shownUp = shownClear = shownOver = false;
   lastLogLen = 0;
@@ -2288,6 +2328,7 @@ function restart(){
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;
   renderGear(); updateHud();
 }
+resize();
 restart();
 
 /* 血条下方效果标签：点击查看说明 */

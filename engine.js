@@ -395,11 +395,11 @@
   ];
 
   const EKINDS = [
-    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 59, r: 7,  color: '#d4703a', xp: 1 },
-    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 39, r: 13, color: '#6a7a4a', xp: 2 },
-    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 53, r: 10, color: '#7a4a6a', xp: 2 },
-    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 30, r: 17, color: '#6a5a4a', xp: 4 },
-    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 48, r: 12, color: '#4a6a7a', xp: 3 }
+    { id: 'swarm',  name: '虫群', hp: 6,  atk: 24, speed: 59, r: 7,  color: '#d4703a', xp: 1 },
+    { id: 'zombie', name: '腐尸', hp: 30, atk: 50, speed: 39, r: 13, color: '#6a7a4a', xp: 2 },
+    { id: 'bat',    name: '蝠魔', hp: 20, atk: 36, speed: 53, r: 10, color: '#7a4a6a', xp: 2 },
+    { id: 'golem',  name: '石魔', hp: 70, atk: 87, speed: 30, r: 17, color: '#6a5a4a', xp: 4 },
+    { id: 'ghost',  name: '幽魂', hp: 40, atk: 74, speed: 48, r: 12, color: '#4a6a7a', xp: 3 }
   ];
 
 
@@ -467,10 +467,10 @@
   }
 
   const TUNE = {
-    killsPerStage: 66,
+    killsPerStage: 41,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.148,
+    enemyHpGrow: 0.162,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -1827,7 +1827,7 @@
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
-      x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, sight: 300 + g.rng() * 90,
+      x: ex, y: ey, homeX: ex, homeY: ey, aggro: true, _rush: true, sight: 300 + g.rng() * 90,
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
@@ -1843,6 +1843,24 @@
   }
 
   /* 成群刷新：从一个方向涌来一簇 */
+  /* ---- 视野：怪物必须在屏幕外生成 ---- */
+  function viewOf(g) {
+    const v = g.view;
+    if (v && v.hw > 0) return v;
+    return { hw: 308, up: 619, down: 535 };   // 480x900 + ZOOM0.78 的默认值
+  }
+  // 沿角度 ang 刚好离开视野的最小距离
+  function offscreenDist(g, ang, extra) {
+    const v = viewOf(g);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    let t = Infinity;
+    if (Math.abs(ca) > 1e-3) t = Math.min(t, v.hw / Math.abs(ca));
+    if (sa > 1e-3) t = Math.min(t, v.down / sa);
+    else if (sa < -1e-3) t = Math.min(t, v.up / -sa);
+    if (!isFinite(t)) t = Math.max(v.hw, v.up);
+    return t + (extra || 0);
+  }
+
   function spawnWave(g) {
     const d = g.depth;
     const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
@@ -1854,7 +1872,7 @@
     for (let i = 0; i < n; i++) {
       const k = allSwarm ? EKINDS[0] : EKINDS[Math.floor(g.rng() * (maxIdx + 1))];
       const ang = baseAng + (g.rng() - 0.5) * 0.9;
-      const dd = 210 + g.rng() * 130;
+      const dd = offscreenDist(g, ang, 26 + g.rng() * 80);
       spawnAt(g, k, ang, dd);
     }
   }
@@ -1870,7 +1888,7 @@
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
     const p = g.player;
-    const ang = g.rng() * Math.PI * 2, dd = 230;
+    const ang = g.rng() * Math.PI * 2, dd = offscreenDist(g, ang, 30);
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
     // 按实际 DPS 封顶（考虑暴击期望和攻速），保证 75 秒内可击杀
     const critAvg = 1 + (p.crit / 100) * (p.critdmg / 100 - 1);
@@ -1901,7 +1919,7 @@
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
       g.spawnTimer = g.depth <= 3
         ? 0.85 + g.depth * 0.08                      // 前 3 层慢刷：0.93 / 1.01 / 1.09s
-        : Math.max(0.40, 0.18 + g.depth * 0.024);
+        : Math.max(0.32, 0.14 + g.depth * 0.020);
       spawnWave(g);
     }
 
@@ -2270,8 +2288,14 @@
         else if (e.aggro && d > 760) e.aggro = false;
       }
       if (e.aggro) {
+        // 视野外快速接近：出屏生成后不会让玩家干等
+        let rushMul = 1;
+        if (e._rush) {
+          if (d < 180) e._rush = false;
+          else rushMul = 1 + 4.0 * Math.max(0, Math.min(1, (d - 180) / 260));
+        }
         if (d > e.r + p.r - 4) {
-          const spdMul = (e.slowT > 0) ? 0.6 : 1;
+          const spdMul = ((e.slowT > 0) ? 0.6 : 1) * rushMul;
           e.x += (p.x - e.x) / d * e.speed * spdMul * dt;
           e.y += (p.y - e.y) / d * e.speed * spdMul * dt;
         } else {

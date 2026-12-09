@@ -82,17 +82,18 @@
   }
 
   /* ---- 机制修饰符：装备只改行为，不改数值 ---- */
+  // 词缀池按槽位区分：武器偏攻击形态、护甲偏场地/召唤、饰品偏强化、鞋子偏机动
   const MODS = {
-    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1 },
-    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0 },
-    split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1 },
-    chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0 },
-    pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0 },
-    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0 },
-    rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0 },
-    summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6 },
-    mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8 },
-    duration:    { name:'持续时间', icon:'⏳', unit:'秒', min:1, max:3, w:0.7 }
+    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'] },
+    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0, slots:['weapon','boots'] },
+    split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'] },
+    chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'] },
+    pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'] },
+    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0, slots:['weapon','armor'] },
+    rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0, slots:['weapon','ring','boots'] },
+    summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6, slots:['armor','ring'] },
+    mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8, slots:['armor','boots'] },
+    duration:    { name:'持续时间', icon:'⏳', unit:'秒', min:1, max:3, w:0.7, slots:['armor','boots','ring'] }
   };
   const MOD_IDS = Object.keys(MODS);
 
@@ -627,7 +628,7 @@
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
     const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0) - (ri >= 3 ? 2 : 0));   // 传说词条更少（用规则换底子）
     const mods = [];
-    const avail = MOD_IDS.slice();
+    const avail = MOD_IDS.filter(k => !MODS[k].slots || MODS[k].slots.includes(base.slot));
     for (let i = 0; i < modCount && avail.length; i++) {
       let tw = 0;
       for (const k of avail) tw += MODS[k].w;

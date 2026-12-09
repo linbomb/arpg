@@ -370,7 +370,7 @@
     killsPerStage: 80,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.228,
+    enemyHpGrow: 0.236,
     enemyAtkGrow: 0.085,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
@@ -858,8 +858,12 @@
     }
     // 档位强度：1 档能到 10 层，2 档 20 层，3 档 30 层
     const _bt = bestTier(g);
-    const TIER_MULT = [0.45, 1.0, 1.60, 4.2];   // 降低档位数值兜底，强度交给机制组合
-    atk *= TIER_MULT[_bt.tier] || 1;
+    // 档位不再用断崖倍率（2→3 档曾是 1.6→4.2 的 2.6 倍跳变，凑齐两件就瞬间无敌）
+    // 改为按已装备特效数量平滑成长：每多一件机制 +42%，武器不匹配则大幅削弱
+    let _mechN = 0;
+    for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech) _mechN++; }
+    _mechN = Math.min(4, _mechN);
+    atk *= _bt.tier > 0 ? (1 + _mechN * 0.42) : 0.45;
     g.buildTier = _bt.tier;
     g.buildStyle = _bt.style;
     if ((_bt.tier || 0) > (g.maxTier || 0)) g.maxTier = _bt.tier;
@@ -1114,8 +1118,6 @@
     }
   }
 
-  const KCOL = { '#d4703a': 'swarm', '#6a7a4a': 'zombie', '#7a4a6a': 'bat', '#6a5a4a': 'golem', '#4a6a7a': 'ghost' };
-
   function killEnemy(g, e) {
     if (e.dead) return;
     e.dead = true;
@@ -1127,9 +1129,6 @@
         color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5, rot: g.rng() * 6.283 });
     }
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
-    // 尸体：短暂翻倒淡出（渲染层按 color 映射贴图）
-    pushFx(g, { t: 'corpse', x: e.x, y: e.y, kind: e.boss ? 'boss' : (KCOL[e.color] || 'swarm'),
-      flip: Math.cos(e._fa || 0) < 0 ? -1 : 1, size: e.r * (e.boss ? 3.0 : 2.9), life: 0.55, max: 0.55 });
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);

@@ -375,45 +375,45 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 26 },
+      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 22 },
       { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1 },
-      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 46 }
+      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 38 }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 48, mult: 0.42, knock: 9 },
+      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 38, mult: 0.42, knock: 9 },
       { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12 },
       { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9 }
     ],
     '匕首': [
       { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1 },
       { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4 },
-      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 70 }
+      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 56 }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 175, width: 36, mult: 0.65 },
-      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 60, width: 44, mult: 1.3 },
-      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 150, width: 40, mult: 0.8 }
+      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 140, width: 30, mult: 0.65 },
+      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 50, width: 36, mult: 1.3 },
+      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 125, width: 33, mult: 0.8 }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
-      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 200, width: 26, mult: 0.7 },
+      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 165, width: 22, mult: 0.7 },
       { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5 },
-      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 70, hits: 4, mult: 0.45 }
+      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 56, hits: 4, mult: 0.45 }
     ],
     '火枪': [
       { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1 },
       { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38 },
-      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 220, width: 22, mult: 1.5 }
+      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 180, width: 19, mult: 1.5 }
     ],
     '法杖': [
-      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 48, mult: 0.8 },
-      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 84, mult: 0.5, slow: 1.6 },
-      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 190, width: 28, mult: 1.5 }
+      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 38, mult: 0.8 },
+      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 66, mult: 0.5, slow: 1.6 },
+      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 155, width: 24, mult: 1.5 }
     ],
     '飞刀': [
       { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5 },
       { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4 },
-      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 90, hits: 4, mult: 0.4 }
+      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 70, hits: 4, mult: 0.4 }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -436,7 +436,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.112,
+    enemyHpGrow: 0.132,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,

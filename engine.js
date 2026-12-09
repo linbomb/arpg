@@ -367,11 +367,11 @@
   }
 
   const TUNE = {
-    killsPerStage: 72,
+    killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.248,
-    enemyAtkGrow: 0.095,
+    enemyHpGrow: 0.262,
+    enemyAtkGrow: 0.115,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
@@ -652,11 +652,11 @@
 
   /* ---- 淬炼（三选一里的强化选项）：不换装，永久提升一个维度，有上限 ---- */
   const UPG_TYPES = [
-    { key: 'atk',       name: '锋锐', icon: '⚔', desc: '攻击 +9%',      max: 6, color: '#ff9a5c' },
-    { key: 'hp',        name: '坚韧', icon: '❤', desc: '最大生命 +14%', max: 6, color: '#7ee0a0' },
-    { key: 'crit',      name: '精准', icon: '✦', desc: '暴击率 +4%',    max: 5, color: '#ffd75c' },
-    { key: 'aspeed',    name: '疾风', icon: '⚡', desc: '攻速 +7%',      max: 5, color: '#8ad0ff' },
-    { key: 'mechBoost', name: '共鸣', icon: '◈', desc: '机制效果 +12%', max: 4, color: '#c78aff' }
+    { key: 'atk',       name: '锋锐', icon: '⚔', desc: '攻击 +9%',      max: 8, color: '#ff9a5c' },
+    { key: 'hp',        name: '坚韧', icon: '❤', desc: '最大生命 +14%', max: 8, color: '#7ee0a0' },
+    { key: 'crit',      name: '精准', icon: '✦', desc: '暴击率 +4%',    max: 6, color: '#ffd75c' },
+    { key: 'aspeed',    name: '疾风', icon: '⚡', desc: '攻速 +7%',      max: 6, color: '#8ad0ff' },
+    { key: 'mechBoost', name: '共鸣', icon: '◈', desc: '机制效果 +12%', max: 5, color: '#c78aff' }
   ];
 
   /* ---- 肉鸽三选一：每层通关后从 3 件候选里挑 1 件 ---- */
@@ -686,7 +686,7 @@
       const ri = mode === 'start' ? 1 : rollChoiceRarity(g);
       let it;
       // 第三张有 55% 概率变成「淬炼」：不换装、永久强化一个维度（有上限，满了不再出现）
-      if (i === 2 && mode !== 'start' && g.rng() < 0.55) {
+      if (i === 2 && mode !== 'start') {
         const avail = UPG_TYPES.filter(u => (g.up[u.key] || 0) < u.max);
         if (avail.length) {
           const u = avail[Math.floor(g.rng() * avail.length)];
@@ -831,8 +831,8 @@
   }
   const BOND_TIERS = [
     { need: 2, mult: 1.55, atk: 0,    label: '共鸣' },
-    { need: 3, mult: 2.20, atk: 0.15, label: '强共鸣' },
-    { need: 4, mult: 2.50, atk: 0.25, label: '全共鸣' }
+    { need: 3, mult: 2.20, atk: 0.30, label: '强共鸣' },
+    { need: 4, mult: 2.50, atk: 0.45, label: '全共鸣' }
   ];
   function bondMult(gear, mech) {
     const n = (mechCounts(gear)[mech] || 0);
@@ -1316,7 +1316,7 @@
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0042;   // 后期陡增：放大"会不会选装备"的差距
+    const late = Math.max(0, d - 16) * 0.0047;   // 后期陡增：放大"会不会选装备"的差距
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
     const p = g.player;
@@ -1359,7 +1359,7 @@
   function spawnBoss(g) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0042;
+    const late = Math.max(0, d - 16) * 0.0047;
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
     const p = g.player;

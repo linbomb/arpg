@@ -35,6 +35,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #charp .ch b{font-size:14px;color:#e8e8ec}
 #charp .ch button{background:#22222a;border:0;color:#aaa;padding:5px 12px;border-radius:8px;font-size:12px}
 #charp .cbody{overflow-y:auto;flex:1}
+#charp .slotrow{display:flex;gap:8px;justify-content:center;padding:4px 0}
+#charp .slot{width:66px;height:66px}
+#charp .sbot{position:absolute;bottom:2px;left:0;right:0;font-size:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
 #charp .grp{margin-bottom:14px}
 #charp .gt{font-size:10px;color:#5a5a66;letter-spacing:1px;margin-bottom:7px}
 #charp .kv{display:flex;justify-content:space-between;padding:6px 10px;background:#131318;border-radius:8px;margin-bottom:4px;font-size:12px}
@@ -51,7 +54,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #efftip b{color:#ffd75c}
 .bd{display:inline-flex;align-items:center;justify-content:center;line-height:1.5;font-size:9.5px;padding:2px 7px;border-radius:9px;background:rgba(14,14,18,.85);border:1px solid #24242c;color:#6a6a76;white-space:nowrap}
 .bd.on{color:#0a0a0c;font-weight:700}
-#gear{position:absolute;bottom:0;left:0;right:0;padding:6px 8px 12px;display:flex;gap:5px;justify-content:center;align-items:flex-end}
+#gear{display:none}   /* 槽位移入角色面板 */
 #skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:80px;display:flex;gap:6px;z-index:6}
 .sk{position:relative;width:44px;height:44px;border-radius:9px;background:rgba(16,17,24,.88);border:1.5px solid #262a36;overflow:hidden;transition:border-color .15s,box-shadow .15s}
 .sk .skn{position:absolute;left:0;right:0;bottom:3px;font-size:8.5px;color:#6a7080;line-height:1;text-align:center;letter-spacing:.5px;z-index:2}
@@ -180,7 +183,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092258"></script>
+<script src="engine.js?v=202612092150"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -2157,6 +2160,7 @@ function renderSkillbar(){
 
 let gearRefs = null;
 function renderGear(){
+  return;   // 底部装备栏已移入角色面板，不再逐帧渲染
   const refs = DATA.SLOTS.map(sl => g.gear[sl]);
   const cnts = DATA.SLOTS.map(sl => g.pool[sl].length);
   if (gearRefs && refs.every((r, i) => r === gearRefs[i][0]) && cnts.every((c, i) => c === gearRefs[i][1])) return;
@@ -2333,6 +2337,11 @@ function renderChar(){
   h += kv('攻击范围', Math.round(p.range));
   h += kv('移动速度', Math.round(p.speed));
   h += kv('估算 DPS', dps, '#5ab0ff');
+  if (g.res.dr > 0) h += kv('伤害减免', Math.round(g.res.dr * 100) + '%', '#a0a8c0');
+  if (g.res.regenPct > 0) h += kv('生命回复', (g.res.regenPct * 100).toFixed(1) + '%/秒', '#6ce0a0');
+  if (g.res.thornsPct > 0) h += kv('伤害反弹', Math.round(g.res.thornsPct * 100) + '%', '#e0a05c');
+  if (g.res.shieldMax > 0) h += kv('护盾上限', Math.round(g.res.shieldMax), '#8ab4ff');
+  if (g.res.comboMax > 0) h += kv('连击上限', g.res.comboMax, '#ffd75c');
   h += `</div>`;
 
   // 机制
@@ -2342,7 +2351,9 @@ function renderChar(){
   if (!mk.length) h += `<span class="chip">无</span>`;
   for (const k of mk) {
     const M = DATA.MECHANICS[k];
-    h += `<span class="chip" style="color:${MCOLOR[k]};border:1px solid ${MCOLOR[k]}55">${M.icon}${M.name} ×${mc[k]}</span>`;
+    const costTxt = M.cost ? Object.keys(M.cost).map(x => ({atk:'攻击',aspeed:'攻速',hp:'生命',range:'射程',speed:'移速',crit:'暴击'}[x]||x) + ' ' + M.cost[x] + '%').join('、') : '';
+    const tip = String(`<b>${M.icon} ${M.name} ×${mc[k]}</b><br>${M.desc || ''}${costTxt ? '<br><span style="color:#e08080">代价：' + costTxt + '</span>' : ''}<br><span style="color:#8a8a96">${mc[k] >= 3 ? '共鸣已触发 ×1.6' : '同机制 3 件触发共鸣'}</span>`).replace(/"/g, '&quot;');
+    h += `<span class="chip" data-tip="${tip}" style="cursor:pointer;color:${MCOLOR[k]};border:1px solid ${MCOLOR[k]}55">${M.icon}${M.name} ×${mc[k]}</span>`;
   }
   h += `</div></div>`;
 
@@ -2426,8 +2437,23 @@ function renderChar(){
     h += `</div>`;
   }
 
-  // 装备清单
-  h += `<div class="grp"><div class="gt">装备</div>`;
+  // 装备槽（原底部栏，移入面板，点击开背包）
+  h += `<div class="grp"><div class="gt">装备槽（点击更换）</div><div class="slotrow">`;
+  for (const sl of DATA.SLOTS) {
+    const it = g.gear[sl];
+    const n2 = g.pool[sl].length;
+    const badge = n2 > 0 ? `<span class="cnt">${n2}</span>` : '';
+    if (!it) { h += `<div class="slot" data-slot="${sl}">${SLOT_ICON[sl]} ${SLOT_LABEL[sl]}${badge}</div>`; continue; }
+    const M = MECH(it.mech);
+    const ico = it.img && ITEM_ICONS[it.img];
+    h += `<div class="slot on" data-slot="${sl}" style="box-shadow:inset 0 0 0 1.5px ${it.color},0 0 8px ${it.color}33;background:${MCOL(it.mech)}12">
+      ${ico ? `<img class="ico" src="${ico}" alt="">` : `<span class="nm" style="color:${it.color}">${it.icon || ''} ${it.base}</span>`}
+      <span class="sbot" style="color:${MCOL(it.mech)}">${it.weapon ? (DATA.WEAPONS[it.weapon].icon + DATA.WEAPONS[it.weapon].name) : it.mech ? M.icon + M.name : it.rname}</span>${badge}</div>`;
+  }
+  h += `</div></div>`;
+
+  // 装备清单（含词条明细）
+  h += `<div class="grp"><div class="gt">装备详情</div>`;
   for (const sl of DATA.SLOTS) {
     const it = g.gear[sl];
     if (!it) h += `<div class="kv"><span>${DATA.SLOT_NAME[sl]}</span><b style="color:#4a4a56">空</b></div>`;
@@ -2439,12 +2465,18 @@ function renderChar(){
         extra = ` <span style="color:#8ab4ff;font-size:10px">[${sks.map(k => k.name).join('·')}]</span>`;
       }
       const mini = (it.img && ITEM_ICONS[it.img]) ? `<img src="${ITEM_ICONS[it.img]}" style="width:18px;height:18px;vertical-align:-4px;margin-right:3px">` : '';
+      const modsTxt = (it.mods || []).map(m => `${(DATA.MODS[m.k] || {}).name || m.k} +${m.v}${(DATA.MODS[m.k] || {}).unit || ''}`).join(' · ');
       h += `<div class="kv"><span style="color:${it.color}">${mini}${it.icon || ''} ${it.name}${extra}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
+      if (modsTxt) h += `<div style="font-size:10.5px;color:#8a8a96;padding:0 10px 6px">${modsTxt}</div>`;
     }
   }
   h += `</div>`;
 
   document.getElementById('charBody').innerHTML = h;
+  document.querySelectorAll('#charBody .slot').forEach(d => d.onclick = () => {
+    document.getElementById('charp').classList.remove('show');
+    openSlot(d.dataset.slot);
+  });
 }
 document.getElementById('charBtn').onclick = () => { renderChar(); document.getElementById('charp').classList.add('show'); };
 document.getElementById('charClose').onclick = () => document.getElementById('charp').classList.remove('show');

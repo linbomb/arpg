@@ -414,45 +414,45 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18 },
-      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1 },
-      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30 }
+      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18, desc: '向前突进 18，穿过沿途敌人' },
+      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1, desc: '连续两段快斩，每段 110% 伤害' },
+      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30, desc: '向后跃开 30，脱离包围' }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9 },
-      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12 },
-      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9 }
+      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9, desc: '砸地，半径 32 内 42% 伤害并击退' },
+      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12, desc: '原地旋转一圈，范围伤害并击退' },
+      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9, desc: '单体重劈，190% 伤害' }
     ],
     '匕首': [
-      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1 },
-      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4 },
-      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46 }
+      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1, desc: '贴身背刺 110%，收招极快' },
+      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4, desc: '命中后中毒 4 秒，持续掉血' },
+      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46, desc: '半径 46 内连斩 3 次，每次 45%' }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65 },
-      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3 },
-      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8 }
+      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65, desc: '向前贯穿 115 距离，命中整条直线' },
+      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3, desc: '向前冲锋 40，沿途 130% 伤害' },
+      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8, desc: '回身横扫 105 距离，80% 伤害' }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
-      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7 },
-      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5 },
-      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45 }
+      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7, desc: '贯穿箭飞出 135 距离，命中整条直线' },
+      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5, desc: '一次射出 3 支箭，每支 50%' },
+      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45, desc: '目标区域降下箭雨，4 次 45%' }
     ],
     '火枪': [
-      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1 },
-      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38 },
-      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5 }
+      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1, desc: '单发爆头，210% 伤害' },
+      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38, desc: '扇形散弹，近距离多发命中' },
+      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5, desc: '穿甲弹贯穿 145 距离，150% 伤害' }
     ],
     '法杖': [
-      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8 },
-      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6 },
-      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5 }
+      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8, desc: '火球炸开，半径 32 内 80% 伤害' },
+      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6, desc: '冰霜新星，半径 54 减速 1.6 秒' },
+      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5, desc: '奥术光束贯穿 125 距离，150% 伤害' }
     ],
     '飞刀': [
-      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5 },
-      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4 },
-      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4 }
+      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5, desc: '扇形甩出 5 把飞刀，每把 42%' },
+      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4, desc: '毒镖命中后中毒 4 秒' },
+      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4, desc: '半径 58 内飞刀风暴，4 次 40%' }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -1459,7 +1459,11 @@
   /* 武器基础技能结算：挑一个冷却就绪的技能释放，各技能效果互不相同 */
   function applyWeaponSkill(g, p, near, dmg, isCrit, sks) {
     if (!sks || !sks.length) return;
-    if (!near || near.hp <= 0) near = nearestEnemy(g);
+    if (!near || near.hp <= 0) {
+      // 主目标已死：只能另选「攻击范围内」的怪，避免技能打到射程外的目标
+      near = nearestEnemy(g);
+      if (near && dist(near, p) > p.range + near.r) near = null;
+    }
     if (!near) return;
     const cd = p.skCd || (p.skCd = {});
     let pool = [], total = 0;
@@ -2382,15 +2386,17 @@
           cur = best;
         }
       } else {
-        // slash：近身扇形（只打朝向 ±120° 内，背后不打，与刀光视觉一致）
-        const FRONT = 1.05 + (g.mods.aoe || 0) * 0.006;
+        // slash：近身扇形。判定角度跟刀光视觉走（各武器刀光宽窄不同），不再一刀切 ±120°
+        const FRONT = 0.95 + (g.mods.aoe || 0) * 0.005;
+        const wfx = (g.gear && g.gear.weapon && g.gear.weapon.fx) || 'thrust';
+        const ARC_LIMIT = ({ thrust: 1.15, heavy: 2.0, twin: 0.80, pierce: 0.60 }[wfx] || 1.15) + (g.mods.aoe || 0) * 0.004;
         for (const e of g.enemies) {
           if (!e || e.hp <= 0) continue;
-          if (dist(e, p) > p.range + e.r * 0.5) continue;
+          if (dist(e, p) > p.range + e.r * 0.35) continue;
           let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
-          if (da > 2.1) continue;                    // 背后 60° 锥形内不再命中
-          targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
+          if (da > ARC_LIMIT) continue;
+          targets.push({ e, mult: da <= FRONT ? 1 : 0.4 });
         }
         const kd = weaponKind(g);
         // 三连击：每次普攻轮换动作（0/1/2），由渲染层按 variant 画不同刀光
@@ -2411,7 +2417,8 @@
         + (g.weapon === 'lightning' ? 0 : (g.mods.chain || 0))
         + (g.weapon === 'slash' ? (g.mods.projectiles || 0) : 0);
       if (es > 0) {
-        const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e) && inViewOf(g, e))
+        const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e)
+            && dist(e, p) <= p.range + e.r + 30 && inViewOf(g, e))
           .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, es);
         for (const e of cand) targets.push({ e, mult: 0.6 });
       }
@@ -2422,7 +2429,8 @@
         const cand = g.enemies.filter(e => {
           if (!e || e.hp <= 0 || targets.some(t => t.e === e)) return false;
           const dx = e.x - p.x, dy = e.y - p.y;
-          if (dx * fx2 + dy * fy2 < 0) return false;
+          const along = dx * fx2 + dy * fy2;
+          if (along < 0 || along > p.range + e.r + 20) return false;
           return Math.abs(-dx * fy2 + dy * fx2) <= 34 + e.r;
         }).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, ep);
         for (const e of cand) targets.push({ e, mult: 0.7 });

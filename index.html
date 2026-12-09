@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612100725"></script>
+<script src="engine.js?v=202612100735"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -2709,6 +2709,17 @@ function renderChar(){
       const modsTxt = (it.mods || []).map(m => `${(DATA.MODS[m.k] || {}).name || m.k} +${m.v}${(DATA.MODS[m.k] || {}).unit || ''}`).join(' · ');
       h += `<div class="kv"><span style="color:${it.color}">${mini}${it.icon || ''} ${it.name}${extra}</span><b style="color:${MCOL(it.mech)}">${M.icon}${M.name}</b></div>`;
       if (modsTxt) h += `<div style="font-size:10.5px;color:#8a8a96;padding:0 10px 6px">${modsTxt}</div>`;
+      // 武器技能说明（自动释放，各自独立冷却）
+      if (sl === 'weapon' && sks && sks.length) {
+        h += `<div style="padding:2px 10px 8px">`;
+        for (const k of sks) {
+          h += `<div style="display:flex;justify-content:space-between;gap:8px;font-size:10.5px;line-height:1.55">
+            <span style="color:#8ab4ff">▸ ${k.name}</span>
+            <span style="color:#6a6a76;flex:0 0 auto">CD ${k.cd}s</span></div>
+            <div style="font-size:10px;color:#7a7a86;padding:0 0 3px 10px">${k.desc || ''}</div>`;
+        }
+        h += `<div style="font-size:9.5px;color:#5a5a66;padding-top:2px">攻击时自动释放（从冷却就绪的技能里随机挑一个）</div></div>`;
+      }
     }
   }
   h += `</div>`;
@@ -2768,7 +2779,11 @@ function showItemInfo(slot){
     const sks = slot === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base];
     if (sks && sks.length) {
       h += `<div class="ii-sec"><div style="color:#7a7a86;margin-bottom:4px">武器技能</div>`;
-      for (const k of sks) h += `<div class="ii-row"><span>${k.name}</span><b style="color:#8ab4ff">CD ${k.cd}s</b></div>`;
+      for (const k of sks) {
+        h += `<div class="ii-row"><span>${k.name}</span><b style="color:#8ab4ff">CD ${k.cd}s</b></div>
+          <div style="font-size:10px;color:#7a7a86;padding:0 9px 3px">${k.desc || ''}</div>`;
+      }
+      h += `<div style="font-size:9.5px;color:#5a5a66;padding:0 9px 4px">攻击时自动释放，各自独立冷却</div>`;
       h += `</div>`;
     }
     // 评分
@@ -2782,12 +2797,22 @@ function showItemInfo(slot){
   document.getElementById('iiChange').onclick = () => {
     document.getElementById('itemInfo').classList.remove('show');
     document.getElementById('charp').classList.remove('show');
+    g.paused = charPausedBefore;   // 先还原，避免背包关闭后游戏永久暂停
     openSlot(slot);
   };
 }
 
-document.getElementById('charBtn').onclick = () => { renderChar(); document.getElementById('charp').classList.add('show'); };
-document.getElementById('charClose').onclick = () => document.getElementById('charp').classList.remove('show');
+let charPausedBefore = false;
+document.getElementById('charBtn').onclick = () => {
+  charPausedBefore = g.paused;
+  g.paused = true;                 // 打开角色面板暂停游戏
+  renderChar();
+  document.getElementById('charp').classList.add('show');
+};
+document.getElementById('charClose').onclick = () => {
+  document.getElementById('charp').classList.remove('show');
+  g.paused = charPausedBefore;
+};
 
 /* ---------------- 机制图鉴 ---------------- */
 

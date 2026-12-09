@@ -799,8 +799,9 @@ function showChoice(){
     if(it.setName) tg.push(`<span style="color:#e0c060;border-color:#5a4a22">${it.setName}</span>`);
     if(it.uname) tg.push(`<span style="color:#ffd75c;border-color:#6a5a1a">${it.uname}</span>`);
     if(it.curse) tg.push(`<span style="color:#e07070;border-color:#5a2a2a">诅咒</span>`);
-    const main = `${STATN[it.main.stat]||it.main.stat} +${it.main.v}`;
-    const afs = it.affixes.map(a => `${STATN[a.id]||a.id} +${a.v}${a.pct?'%':''}`).slice(0,3);
+    const modTxt = m => `${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}`;
+    const main = (it.mods&&it.mods.length) ? modTxt(it.mods[0]) : (it.mech ? '机制装备' : '—');
+    const afs = (it.mods||[]).slice(1,4).map(modTxt);
     return `<div class="cd" data-i="${i}" style="border-color:${it.color}">
       <div class="ch1"><span>${SLOT_LABEL[it.slot]}</span><span style="color:${it.color}">${it.rname}</span></div>
       <div class="ic">${it.icon}</div>
@@ -977,7 +978,7 @@ document.getElementById('bagclose').onclick = () => {
 function hideTip(){ document.getElementById('bagtip').style.display = 'none'; }
 function tip(t){ const e = document.getElementById('bagtip'); e.style.display = 'block'; e.textContent = t; }
 function log2(t){ g.log.push(t); if(g.log.length>30) g.log.shift(); }
-function statText(m){ return `${STATN[m.stat]||m.stat} +${m.v}${['crit','critdmg','aspeed'].includes(m.stat)?'%':''}`; }
+function statText(m){ if(!m||!m.stat) return ''; return `${STATN[m.stat]||m.stat} +${m.v}${['crit','critdmg','aspeed'].includes(m.stat)?'%':''}`; }
 
 function renderSlot(){
   const el = document.getElementById('baglist');
@@ -993,7 +994,7 @@ function renderSlot(){
       if(bagSel === i) cls += ' sel';
       if(fuseMode && bagSel !== null && bagSel !== i) cls += ' fuse';
       const M = MECH(it.mech);
-      const sc = it.affixes.map(a => `<div class="af">${a.name} +${a.v}${a.pct?'%':''}</div>`).join('');
+      const sc = (it.mods||[]).map(m => `<div class="af">${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}</div>`).join('');
       // 与当前装备对比
       let df = '';
       const cur = g.gear[curSlot];
@@ -1009,12 +1010,13 @@ function renderSlot(){
         df += `<div style="margin-top:5px;font-size:10px">${verdict}</div>`;
         const A = E.itemTotals(it), B = E.itemTotals(cur);
         const parts = [];
-        for (const k of ['atk','hp','crit','critdmg','aspeed','speed']) {
+        const mkeys = new Set([...Object.keys(A), ...Object.keys(B)]);
+        for (const k of mkeys) {
           const d = (A[k] || 0) - (B[k] || 0);
-          if (Math.abs(d) < 0.05) continue;
-          const unit = ['crit','critdmg','aspeed'].includes(k) ? '%' : '';
+          if (!d) continue;
           const col = d > 0 ? '#5ce08a' : '#e06a6a';
-          parts.push(`<span style="color:${col}">${d>0?'↑':'↓'}${Math.abs(+d.toFixed(1))}${unit}${STATN[k]}</span>`);
+          const nm = (DATA.MODS[k]||{}).name || k, un = (DATA.MODS[k]||{}).unit || '';
+          parts.push(`<span style="color:${col}">${d>0?'↑':'↓'}${Math.abs(d)}${un}${nm}</span>`);
         }
         if (it.mech && it.mech === cur.mech) parts.push(`<span style="color:#ffd75c">同机制</span>`);
         else if (it.mech) parts.push(`<span style="color:#7a7a86">换机制</span>`);
@@ -1032,7 +1034,7 @@ function renderSlot(){
         ${it.unique?`<div class="s" style="color:#ffb07a">◆ ${(DATA.UNIQUES||[]).find(x=>x.id===it.unique)?.desc||''}</div>`:''}
         ${it.curse?`<div class="s" style="color:#e07a7a">⚠ ${(DATA.CURSES||[]).find(x=>x.id===it.curse)?.desc||''}</div>`:''}
         ${it.mech?`<div class="s" style="color:#7a8a9a">${DATA.TRIGGERS[it.trigger].name}触发 <span style="color:${(DATA.TRIG_MOD||{})[it.trigger]>=1.2?'#5ce08a':(DATA.TRIG_MOD||{})[it.trigger]<=0.95?'#e08a5a':'#8a8a96'}">×${((DATA.TRIG_MOD||{})[it.trigger]||1).toFixed(2)}</span></div>`:''}
-        <div class="s">${statText(it.main)}</div>${sc}${df}</div>`;
+        ${sc}${df}</div>`;
     }).join('');
   }
   el.querySelectorAll('.bcard').forEach(c => c.onclick = () => onSlotClick(+c.dataset.i));

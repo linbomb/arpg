@@ -29,8 +29,8 @@
      ============================================================ */
   const RARITY = [
     { k: 'common', name: '普通', color: '#9a9aa4', affix: 1, mechBonus: 0,    mechChance: 0.00 },
-    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.34 },
-    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.66 },
+    { k: 'magic',  name: '魔法', color: '#5a9ae0', affix: 2, mechBonus: 0.15, mechChance: 0.55 },
+    { k: 'rare',   name: '稀有', color: '#e0c050', affix: 3, mechBonus: 0.35, mechChance: 0.88 },
     { k: 'legend', name: '传说', color: '#e08030', affix: 4, mechBonus: 0.60, mechChance: 1.00 }
   ];
 
@@ -80,6 +80,21 @@
     const m = WEAPON_MODS[k];
     (WM_BY_WEAPON[m.weapon] = WM_BY_WEAPON[m.weapon] || []).push(k);
   }
+
+  /* ---- 机制修饰符：装备只改行为，不改数值 ---- */
+  const MODS = {
+    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1 },
+    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0 },
+    split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1 },
+    chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0 },
+    pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0 },
+    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0 },
+    rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0 },
+    summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6 },
+    mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8 },
+    duration:    { name:'持续时间', icon:'⏳', unit:'秒', min:1, max:3, w:0.7 }
+  };
+  const MOD_IDS = Object.keys(MODS);
 
   const MECHANICS = {
     /* ---- tier 1：常见，纯输出/续航 ---- */
@@ -163,13 +178,12 @@
     const st = STYLES.find(x => x.id === styleId);
     if (!st) return 0;
     if (!g.gear.weapon || g.weapon !== st.weapon) return 0;
-    const has = m => {
-      for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech === m) return true; }
-      return false;
-    };
-    if (!has(st.t2)) return 1;
-    if (!has(st.t3)) return 2;
-    return 3;
+    // 配装 = 任意特效数量（不限定具体机制，鼓励自由搭配）
+    let n = 0;
+    for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech) n++; }
+    if (n >= 2) return 3;
+    if (n >= 1) return 2;
+    return 1;
   }
   // 玩家当前最高档位（不指定流派）
   function bestTier(g) {
@@ -344,7 +358,7 @@
     gambleCost: 30,
     xpNeedGrow: 1.95,
     /* 战斗基础 */
-    baseAtk: 6,
+    baseAtk: 34,
     baseHp: 100,
     baseCrit: 5,
     baseCritdmg: 150,
@@ -530,90 +544,75 @@
     const rng = g ? g.rng : gOrRng;
     let ri = forceRarity != null ? forceRarity : rollRarity(rng);
     if (opts && (opts.forceMech || opts.forceSet) && ri < 1) ri = 1;
-    if (opts && opts.forceSet && ri < 2) ri = 2;
     const R = RARITY[ri];
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
     let base = pool[Math.floor(rng() * pool.length)];
-    const tier = rollTier(rng, ri);
-    // 机制是稀有属性：普通没有，传说必有
-    let mech = null;
-    if (rng() < (R.mechChance || 0)) mech = pickMech(rng, tier);
-    if (biasMech && ri >= 1 && ((opts && opts.forceMech) || rng() < TUNE.dropBias)) mech = biasMech;   // 普通装备不出机制
-    if (opts && opts.randomMech && ri >= 1 && !mech) mech = pickMech(rng, tier);
-    // 攻击形态（横扫/回旋斩）：升级系统移除后改为装备附带，稀有以上小概率
-    let form = null;
-    if (mech && ri >= 2 && rng() < (ri >= 3 ? 0.55 : 0.25)) form = rng() < 0.55 ? 'sweep' : 'whirl';
-    // 武器槽：决定攻击形态（武器流派）
+
+    // 武器槽：决定攻击形态
     let weapon = null;
     if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
-    // 武器专属辅助：稀有以上 35%，优先给玩家当前武器（把弱流派拉起来）
+
+    // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
+    const modCount = [2, 3, 4, 5][ri];
+    const mods = [];
+    const avail = MOD_IDS.slice();
+    for (let i = 0; i < modCount && avail.length; i++) {
+      let tw = 0;
+      for (const k of avail) tw += MODS[k].w;
+      let r = rng() * tw, pick = avail[0];
+      for (const k of avail) { if ((r -= MODS[k].w) < 0) { pick = k; break; } }
+      avail.splice(avail.indexOf(pick), 1);
+      const M = MODS[pick];
+      const v = M.min + Math.floor(rng() * (M.max - M.min + 1));
+      mods.push({ k: pick, v });
+    }
+
+    // 触发特效（稀有属性）
+    let mech = null;
+    if (rng() < (R.mechChance || 0)) mech = pickMech(rng, 1);
+    if (biasMech && ri >= 1 && ((opts && opts.forceMech) || rng() < TUNE.dropBias)) mech = biasMech;
+    if (opts && opts.randomMech && ri >= 1 && !mech) mech = pickMech(rng, 1);
+
+    // 武器专属辅助：稀有以上 35%，优先匹配当前武器
     let wmod = null;
     if (ri >= 1 && rng() < 0.35) {
       const curW = g && g.gear && g.gear.weapon && g.gear.weapon.weapon;
-      let cands = null;
+      let cands;
       if (curW && WM_BY_WEAPON[curW] && rng() < 0.75) cands = WM_BY_WEAPON[curW];
-      else {
-        const all = Object.keys(WEAPON_MODS);
-        cands = all;
-      }
+      else cands = Object.keys(WEAPON_MODS);
       if (cands && cands.length) wmod = cands[Math.floor(rng() * cands.length)];
     }
+
+    // 触发条件
     const trigKeys = Object.keys(TRIGGERS);
-    const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
-    let tr = rng() * tw, trigger = 'onHit';
+    const tw2 = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
+    let tr = rng() * tw2, trigger = 'onHit';
     for (const k of trigKeys) { if ((tr -= TRIGGERS[k].w) < 0) { trigger = k; break; } }
-    const scale = 1 + (depth - 1) * 0.56;
-    const affixes = [];
-    const ap = AFFIXES.slice();
-    for (let i = 0; i < R.affix && ap.length; i++) {
-      const a = ap.splice(Math.floor(rng() * ap.length), 1)[0];
-      const raw = a.min + rng() * (a.max - a.min);
-      affixes.push({ id: a.id, name: a.name, v: a.int ? Math.round(raw * scale) : Math.round(raw * scale * 10) / 10, pct: !!a.pct });
-    }
-    // 命名：普通无前缀，魔法加前缀，稀有/传说加前缀+后缀
-    const pfxArr = PREFIX_BY_STAT[base.stat] || PREFIX_BY_STAT.atk;
-    // 避免「疾行的疾行靴」这种重复
-    const ok = pfxArr.filter(x => !base.name.includes(x.replace('的', '')));
-    const useArr = ok.length ? ok : pfxArr;
-    const pfx = ri >= 1 ? useArr[Math.floor(rng() * useArr.length)] : '';
-    const sfx = ri >= 2 ? SUFFIX[Math.floor(rng() * SUFFIX.length)] : '';
+
+    // 传说独特
     let unique = null;
     if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
-    // 套装件：已有套装时优先补缺部位；forceSet 时必定凑一套
-    let setId = null, setName = null, slotOverride = null;
-    const wantSet = (opts && opts.forceSet) || (ri >= 1 && rng() < 0.55);
+
+    // 套装：凑齐后额外给 1 个机制修饰
+    let setId = null, setName = null;
+    const wantSet = (opts && opts.forceSet) || (ri >= 1 && rng() < 0.42);
     if (!unique && wantSet) {
       let bias = g ? biasSetPiece(g, rng, forceSlot || null) : null;
-      if (!bias && opts && opts.forceSet) {
-        const cands = SETS.filter(st => Object.keys(st.pieces).some(sl => (!forceSlot || sl === forceSlot)));
-        if (cands.length) {
-          const st = cands[Math.floor(rng() * cands.length)];
-          const sls = Object.keys(st.pieces).filter(sl => !forceSlot || sl === forceSlot);
-          const sl = sls[Math.floor(rng() * sls.length)];
-          bias = { setId: st.id, name: st.pieces[sl], slot: sl };
-        }
-      }
-      if (bias) { setId = bias.setId; setName = bias.name; slotOverride = bias.slot; if (ri < 2) ri = 2; }
-      else if (!(opts && opts.forceSet) && rng() < 0.32) {
+      if (bias && bias.slot) { setId = bias.setId; setName = bias.name; base = BASES.filter(b => b.slot === bias.slot)[0] || base; }
+      else {
         const st = SETS[Math.floor(rng() * SETS.length)];
         if (st.pieces[base.slot]) { setId = st.id; setName = st.pieces[base.slot]; }
       }
     }
-    // 诅咒装备：属性更高但有代价（稀有以上 28%，套装/传说不带）
-    let curse = null;
-    if (ri >= 2 && !setId && !unique && rng() < 0.28) curse = CURSES[Math.floor(rng() * CURSES.length)].id;
-    if (slotOverride && !forceSlot) {
-      const cands = BASES.filter(b => b.slot === slotOverride);
-      if (cands.length) base = cands[Math.floor(rng() * cands.length)];
-    }
-    const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
+
+    const fullName = unique ? `${unique.name}·${base.name}` : (setName || base.name);
     return {
-      slot: base.slot, base: base.name, icon: base.icon, rarity: ri, name: fullName, rname: R.name, color: R.color,
-      mech, trigger, form, weapon, wmod, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
-      setId, setName, curse,
-      power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
-      main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.18 : 1)) },
-      affixes
+      slot: base.slot, base: base.name, icon: base.icon, rarity: ri,
+      name: fullName, rname: R.name, color: R.color,
+      power: 1 + ri * 0.04,   // 装备无数值属性，机制强度随品质微增
+      mech, trigger, weapon, wmod, mods,
+      unique: unique ? unique.id : null, uname: unique ? unique.name : null,
+      setId, setName
     };
   }
 
@@ -682,33 +681,37 @@
     g.paused = true;
   }
 
-  function itemTotals(it) {
-    const o = { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, lifesteal: 0, dr: 0, gold: 0, xp: 0, thorns: 0 };
+  // 收集装备的机制修饰符（不再有数值属性）
+  function itemMods(it) {
+    const o = {};
     if (!it) return o;
-    o[it.main.stat] = (o[it.main.stat] || 0) + it.main.v;
-    for (const a of it.affixes) o[a.id] = (o[a.id] || 0) + a.v;
-    if (it.curse) {
-      const c = CURSES.find(x => x.id === it.curse);
-      if (c) {
-        for (const k in (c.bonus || {})) o[k] = (o[k] || 0) + c.bonus[k];
-      }
-    }
+    for (const m of (it.mods || [])) o[m.k] = (o[m.k] || 0) + m.v;
     return o;
   }
+  function itemTotals(it) { return itemMods(it); }
+
   function itemScore(it) {
     if (!it) return 0;
-    const t = itemTotals(it);
-    let s = t.atk * 2 + t.hp * 0.25 + t.crit * 2 + t.critdmg * 0.25 + t.aspeed * 0.7 + t.speed * 0.3
-      + (t.range || 0) * 0.5 + (t.lifesteal || 0) * 3 + (t.dr || 0) * 2 + (t.thorns || 0) * 0.8
-      + (t.gold || 0) * 0.3 + (t.xp || 0) * 0.3
-      ;
-    // 机制/套装/独特 的实际战力价值（此前完全没计入，导致"只看属性"会低估它们）
-    if (it.mech) s *= 1.18;
-    if (it.setId) s *= 1.06;
-    if (it.unique) s *= 1.12;
-    if (it.curse) s *= 0.96;
+    const m = itemMods(it);
+    let s = 0;
+    // 每个机制修饰的等效价值（近似 DPS 增益）
+    s += (m.projectiles || 0) * 26;
+    s += (m.split || 0) * 22;
+    s += (m.chain || 0) * 20;
+    s += (m.pierce || 0) * 18;
+    s += (m.range || 0) * 0.9;
+    s += (m.aoe || 0) * 0.6;
+    s += (m.rate || 0) * 1.1;
+    s += (m.summon || 0) * 16;
+    s += (m.mine || 0) * 14;
+    s += (m.duration || 0) * 8;
+    if (it.mech) s += 34;
+    if (it.wmod) s += 18;
+    if (it.unique) s += 22;
+    if (it.setId) s += 8;
     return s;
   }
+
   // 套装掉落偏向：优先给已有套装的缺失部位
   function biasSetPiece(g, rng, slot) {
     const cnt = {};
@@ -781,11 +784,14 @@
     let atk = TUNE.baseAtk, hp = TUNE.baseHp, crit = TUNE.baseCrit,
       critdmg = TUNE.baseCritdmg, speed = TUNE.baseSpeed, aspeed = 0,
       range = TUNE.baseRange, dr = 0, thorns = 0, xpPct = 0;
+    // 装备只提供机制修饰，不提供数值；基础属性随等级成长
+    const lvBonus = 1 + (g.level - 1) * 0.26;
+    atk *= lvBonus; hp *= lvBonus;
+    // 汇总装备的机制修饰符
+    g.mods = {};
     for (const s of SLOTS) {
       const t = itemTotals(g.gear[s]);
-      atk += t.atk; hp += t.hp; crit += t.crit; critdmg += t.critdmg; speed += t.speed; aspeed += t.aspeed;
-      range += (t.range || 0); dr += (t.dr || 0); thorns += (t.thorns || 0);
-      xpPct += (t.xp || 0);
+      for (const k in t) g.mods[k] = (g.mods[k] || 0) + t[k];
     }
     atk += u.atk; hp += u.hp; crit += u.crit; critdmg += u.critdmg; aspeed += u.aspeed; speed += u.speed;
     range += (u.range || 0);
@@ -814,10 +820,10 @@
       const n = sc[st.id] || 0;
       if (n < 2) continue;
       g.sets.push({ id: st.id, name: st.name, n, color: st.color, b2: st.b2, b4: n >= 3 ? st.b4 : null });
-      if (st.id === 'blood') { atk *= 1.26; if (n >= 3) { aspeed += 55; g._setLifesteal = 0.10; } }
-      if (st.id === 'shadow') { crit += 22; if (n >= 3) { critdmg += 130; g._setCritSplash = true; } }
-      if (st.id === 'stone') { hp *= 1.42; if (n >= 3) { dr += 38; g._setThorns = 0.7; } }
-      if (st.id === 'storm') { speed *= 1.22; aspeed += 22; if (n >= 3) { range *= 1.65; g._setBounce = true; } }
+      if (st.id === 'blood') { g.mods.split = (g.mods.split || 0) + 1; if (n >= 3) g._setLifesteal = 0.10; }
+      if (st.id === 'shadow') { g.mods.pierce = (g.mods.pierce || 0) + 1; if (n >= 3) g._setCritSplash = true; }
+      if (st.id === 'stone') { g.mods.aoe = (g.mods.aoe || 0) + 25; if (n >= 3) g._setThorns = 0.7; }
+      if (st.id === 'storm') { g.mods.chain = (g.mods.chain || 0) + 1; if (n >= 3) { g.mods.projectiles = (g.mods.projectiles || 0) + 1; g._setBounce = true; } }
     }
     // 档位强度：1 档能到 10 层，2 档 20 层，3 档 30 层
     const _bt = bestTier(g);
@@ -852,7 +858,7 @@
       aspeed = maxAsp;
     }
     p.speed = speed;
-    p.range = range;
+    p.range = range * (1 + (g.mods.range || 0) / 100);
     p.atkInterval = Math.max(0.26, TUNE.atkInterval / (1 + aspeed / 100));
     p.hp = clamp(p.hp, 0, p.maxHp);
     g.mechCounts = mechCounts(g.gear);
@@ -861,7 +867,7 @@
     g.weapon = wpn;
     const W = WEAPONS[wpn] || WEAPONS.slash;
     p.range = W.range;
-    p.atkInterval = Math.max(0.22, W.interval / (1 + aspeed / 100));
+    p.atkInterval = Math.max(0.20, W.interval / (1 + aspeed / 100 + (g.mods.rate || 0) / 100));
     p.weaponMult = W.mult;
     // 收集武器专属辅助（只认与当前武器匹配的）
     g.wmods = new Set();
@@ -1160,7 +1166,7 @@
       const bond = bondMult(g.gear, it.mech);
       const tm = TRIG_MOD[trigger] || 1;
       const cp = mechClassPenalty(g, it.mech);
-      fn(g, { target, dmg: baseDmg * tm * cp, power: it.power * bond * cp, crit: !!crit, bonus: 0 });
+      fn(g, { target, dmg: baseDmg * tm * cp, power: (it.power || 1) * bond * cp, crit: !!crit, bonus: 0 });
     }
   }
 
@@ -1220,7 +1226,7 @@
   const TIER_CAP = [3, 10, 20, 30];
   function tierWall(g) {
     const cap = TIER_CAP[Math.max(g.buildTier || 0, g.maxTier || 0)] || 3;
-    return g.depth <= cap ? 1 : Math.pow(g.depth / cap, 16);
+    return g.depth <= cap ? 1 : Math.pow(g.depth / cap, 8);
   }
 
   function spawnAt(g, k, ang, dd) {
@@ -1370,7 +1376,7 @@
       const W = g.weapon || 'slash';
       const targets = [];
       if (W === 'whirl') {
-        const wR = p.range * ((g.wmods && g.wmods.has('whirlWide')) ? 1.45 : 1);
+        const wR = p.range * ((g.wmods && g.wmods.has('whirlWide')) ? 1.45 : 1) * (1 + (g.mods.aoe || 0) / 200);
         for (const e of g.enemies) if (e && e.hp > 0 && dist(e, p) <= wR + e.r * 0.5) {
           targets.push({ e, mult: 1 });
           if (g.wmods && g.wmods.has('whirlBleed')) { e.poisonT = Math.max(e.poisonT || 0, 2.5); e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.18); e.poisonTick = 0.5; }
@@ -1378,14 +1384,16 @@
         pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: wR, life: 0.24, max: 0.24 });
       } else if (W === 'meteor') {
         const spots = [{ x: near.x, y: near.y }];
-        if (g.wmods && g.wmods.has('meteorExtra')) {
-          spots.push({ x: near.x + (g.rng() - 0.5) * 170, y: near.y + (g.rng() - 0.5) * 170 });
+        const extraSpots = (g.mods.projectiles || 0) + ((g.wmods && g.wmods.has('meteorExtra')) ? 1 : 0);
+        for (let i = 0; i < extraSpots; i++) {
+          spots.push({ x: near.x + (g.rng() - 0.5) * 180, y: near.y + (g.rng() - 0.5) * 180 });
         }
+        const mR = 80 * (1 + (g.mods.aoe || 0) / 100);
         for (const sp of spots) {
-          pushFx(g, { t: 'meteor', x: sp.x, y: sp.y, r: 80, life: 0.38, max: 0.38, big: isCrit });
+          pushFx(g, { t: 'meteor', x: sp.x, y: sp.y, r: mR, life: 0.38, max: 0.38, big: isCrit });
           for (const e of g.enemies) {
             if (!e || e.hp <= 0) continue;
-            if (Math.hypot(e.x - sp.x, e.y - sp.y) <= 82) {
+            if (Math.hypot(e.x - sp.x, e.y - sp.y) <= mR + 2) {
               targets.push({ e, mult: 1 });
               if (g.wmods && g.wmods.has('meteorStun')) e.stun = Math.max(e.stun || 0, 0.7);
               if (g.wmods && g.wmods.has('meteorAsh')) { e.poisonT = Math.max(e.poisonT || 0, 3); e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.22); e.poisonTick = 0.5; }
@@ -1393,23 +1401,33 @@
           }
         }
       } else if (W === 'swordRain') {
-        for (let k = 0; k < 3; k++) {
-          const ox = near.x + (g.rng() - 0.5) * 120, oy = near.y + (g.rng() - 0.5) * 120;
-          pushFx(g, { t: 'swordRain', x: ox, y: oy, r: 46, life: 0.32, max: 0.32 });
-          for (const e of g.enemies) if (e && e.hp > 0 && Math.hypot(e.x - ox, e.y - oy) <= 48) targets.push({ e, mult: 1 });
+        const nSword = 3 + (g.mods.projectiles || 0);
+        const sR = 46 * (1 + (g.mods.aoe || 0) / 150);
+        for (let k = 0; k < nSword; k++) {
+          const ox = near.x + (g.rng() - 0.5) * 140, oy = near.y + (g.rng() - 0.5) * 140;
+          pushFx(g, { t: 'swordRain', x: ox, y: oy, r: sR, life: 0.32, max: 0.32 });
+          for (const e of g.enemies) if (e && e.hp > 0 && Math.hypot(e.x - ox, e.y - oy) <= sR + 2) targets.push({ e, mult: 1 });
         }
       } else if (W === 'dagger') {
         const fx = Math.cos(p.face), fy = Math.sin(p.face);
-        for (const e of g.enemies) {
-          if (!e || e.hp <= 0) continue;
-          const dx = e.x - p.x, dy = e.y - p.y;
-          const proj = dx * fx + dy * fy;
-          if (proj < 0 || proj > p.range + e.r) continue;
-          if (Math.abs(-dx * fy + dy * fx) <= 26 + e.r * 0.4) targets.push({ e, mult: 1 });
+        const nDag = 1 + (g.mods.projectiles || 0);
+        const spread = 0.20;
+        for (let d = 0; d < nDag; d++) {
+          const ang = p.face + (d - (nDag - 1) / 2) * spread;
+          const dfx = Math.cos(ang), dfy = Math.sin(ang);
+          for (const e of g.enemies) {
+            if (!e || e.hp <= 0) continue;
+            const dx = e.x - p.x, dy = e.y - p.y;
+            const proj = dx * dfx + dy * dfy;
+            if (proj < 0 || proj > p.range + e.r) continue;
+            if (Math.abs(-dx * dfy + dy * dfx) <= 26 + e.r * 0.4) {
+              if (!targets.some(t => t.e === e)) targets.push({ e, mult: 1 });
+            }
+          }
+          pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang, dist: p.range, life: 0.2, max: 0.2 });
         }
-        pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: p.face, dist: p.range, life: 0.2, max: 0.2 });
       } else if (W === 'lightning') {
-        const maxJump = 4 + ((g.wmods && g.wmods.has('lightningJump')) ? 2 : 0);
+        const maxJump = 4 + (g.mods.chain || 0) + ((g.wmods && g.wmods.has('lightningJump')) ? 2 : 0);
         const decay = (g.wmods && g.wmods.has('lightningNoDecay')) ? 1 : 0.88;
         let cur = near, hit = new Set();
         for (let k = 0; k < maxJump && cur; k++) {
@@ -1434,6 +1452,13 @@
           let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
           targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
+        }
+        // 分裂：额外命中范围外最近的 N 个
+        const extra = g.mods.split || 0;
+        if (extra > 0) {
+          const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e))
+            .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, extra);
+          for (const e of cand) targets.push({ e, mult: 0.6 });
         }
         pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
       }
@@ -1735,7 +1760,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
+    DATA: { MODS, RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,

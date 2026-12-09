@@ -56,7 +56,7 @@ function manageSmart(g) {
     let best = -1, bestS = -1e9;
     for (let i = 0; i < arr.length; i++) {
       const it = arr[i];
-      let sc = E.itemScore(it);
+      let sc = E.itemScore(it, g);
       if (keep && keep.includes(it.mech)) {
         const have = counts[it.mech] || 0;
         const curSame = cur && cur.mech === it.mech;
@@ -65,7 +65,7 @@ function manageSmart(g) {
       }
       if (sc > bestS) { bestS = sc; best = i; }
     }
-    let curS = cur ? E.itemScore(cur) : -1e9;
+    let curS = cur ? E.itemScore(cur, g) : -1e9;
     if (keep && cur && keep.includes(cur.mech)) curS += 14;
     if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
   }
@@ -74,7 +74,7 @@ function manageSmart(g) {
   for (const slot of E.SLOTS) {
     const arr = g.pool[slot];
     if (arr.length > 8) {
-      arr.sort((a, b) => E.itemScore(b) - E.itemScore(a));
+      arr.sort((a, b) => E.itemScore(b, g) - E.itemScore(a, g));
       while (arr.length > 8) E.sell(g, slot, arr.length - 1);
     }
   }
@@ -104,7 +104,7 @@ function managePower(g) {
       if (sc > bestS) { bestS = sc; best = i; }
     }
     const cur = g.gear[slot];
-    const curS = cur ? E.itemScore(cur) : -1e9;
+    const curS = cur ? E.itemScore(cur, g) : -1e9;
     if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
   }
   cleanup(g);
@@ -123,11 +123,11 @@ function manageSet(g) {
     let best = -1, bestS = -1e9;
     for (let i = 0; i < arr.length; i++) {
       const it = arr[i];
-      let sc = E.itemScore(it);
+      let sc = E.itemScore(it, g);
       if (target && it.setId === target) sc += 18;
       if (sc > bestS) { bestS = sc; best = i; }
     }
-    let curS = cur ? E.itemScore(cur) : -1e9;
+    let curS = cur ? E.itemScore(cur, g) : -1e9;
     if (target && cur && cur.setId === target) curS += 18;
     if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
   }
@@ -163,7 +163,7 @@ function cleanup(g) {
   for (const slot of E.SLOTS) {
     const arr = g.pool[slot];
     if (arr.length > 8) {
-      arr.sort((a, b) => E.itemScore(b) - E.itemScore(a));
+      arr.sort((a, b) => E.itemScore(b, g) - E.itemScore(a, g));
       while (arr.length > 8) E.sell(g, slot, arr.length - 1);
     }
   }
@@ -206,8 +206,8 @@ function chooseByStrategy(g, mode) {
   for (let i = 0; i < cs.length; i++) {
     const it = cs[i];
     const cur = g.gear[it.slot];
-    const base = E.itemScore(it);
-    let sc = base - (cur ? E.itemScore(cur) : 0);
+    const base = E.itemScore(it, g);
+    let sc = base - (cur ? E.itemScore(cur, g) : 0);
     // 机制/套装按比例加权，后期也不会被固定分差淹没
     if (keep && keep.includes(it.mech)) { const have = counts[it.mech] || 0; sc += base * (have === 0 ? 0.10 : have === 1 ? 0.35 : have === 2 ? 0.55 : 0.30); }
     if (it.setId) { const n = setCnt[it.setId] || 0; sc += base * (n >= 3 ? 0.10 : n === 2 ? 0.08 : n === 1 ? 0.30 : 0); }

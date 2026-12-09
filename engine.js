@@ -367,11 +367,11 @@
   }
 
   const TUNE = {
-    killsPerStage: 80,
+    killsPerStage: 72,
     stageLimit: 100,
     maxDepth: 30,
     enemyHpGrow: 0.236,
-    enemyAtkGrow: 0.085,
+    enemyAtkGrow: 0.095,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
     spawnBase: 1.25,
@@ -563,17 +563,19 @@
     const pool = Object.values(MECHANICS).filter(m => m.tier === tier);
     return pool[Math.floor(rng() * pool.length)].id;
   }
-  function rollRarity(rng) {
+  function rollRarity(rng, depth) {
     const r = rng();
-    if (r > 0.985) return 3;
-    if (r > 0.90) return 2;
-    if (r > 0.62) return 1;
+    // 深层更容易出高稀有：装备质量必须随深度成长，否则后期三选一毫无意义
+    const boost = Math.min(0.22, Math.max(0, (depth || 1) - 1) * 0.010);
+    if (r > 0.985 - boost * 1.4) return 3;
+    if (r > 0.90 - boost * 1.2) return 2;
+    if (r > 0.62 - boost) return 1;
     return 0;
   }
   function makeItem(gOrRng, depth, forceSlot, forceRarity, biasMech, opts) {
     const g = (gOrRng && gOrRng.rng) ? gOrRng : null;
     const rng = g ? g.rng : gOrRng;
-    let ri = forceRarity != null ? forceRarity : rollRarity(rng);
+    let ri = forceRarity != null ? forceRarity : rollRarity(rng, depth);
     if (opts && (opts.forceMech || opts.forceSet) && ri < 1) ri = 1;
     const R = RARITY[ri];
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
@@ -584,7 +586,7 @@
     if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
 
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
-    const modCount = [1, 2, 3, 4][ri];
+    const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0));   // 深层装备词条更多
     const mods = [];
     const avail = MOD_IDS.slice();
     for (let i = 0; i < modCount && avail.length; i++) {
@@ -600,9 +602,10 @@
 
     // 触发特效（稀有属性）
     let mech = null;
-    if (rng() < (R.mechChance || 0)) mech = pickMech(rng, 1);
+    const dTier = (depth || 1) >= 18 ? 3 : (depth || 1) >= 8 ? 2 : 1;   // 机制随深度解锁
+    if (rng() < (R.mechChance || 0)) mech = pickMech(rng, dTier);
     if (biasMech && ri >= 1 && ((opts && opts.forceMech) || rng() < TUNE.dropBias)) mech = biasMech;
-    if (opts && opts.randomMech && ri >= 1 && !mech) mech = pickMech(rng, 1);
+    if (opts && opts.randomMech && ri >= 1 && !mech) mech = pickMech(rng, dTier);
 
     // 武器专属辅助：稀有以上 35%，优先匹配当前武器
     let wmod = null;
@@ -721,7 +724,7 @@
   }
   function itemTotals(it) { return itemMods(it); }
 
-  function itemScore(it) {
+  function itemScore(it, g) {
     if (!it) return 0;
     const m = itemMods(it);
     let s = 0;
@@ -736,10 +739,22 @@
     s += (m.summon || 0) * 16;
     s += (m.mine || 0) * 14;
     s += (m.duration || 0) * 8;
-    if (it.mech) s += 34;
+    if (it.mech) { const mt = (MECHANICS[it.mech] || {}).tier || 1; s += 30 + mt * 12; }
     if (it.wmod) s += 18;
     if (it.unique) s += 22;
     if (it.setId) s += 8;
+    // 与当前 build 的协同：同样机制能凑共鸣/觉醒，拆散已有共鸣要扣分
+    if (g) {
+      const mc = g.mechCounts || {};
+      const same = (it.mech && mc[it.mech]) ? mc[it.mech] : 0;
+      if (same > 0) s += 10 * same;
+      if (it.setId && g.sets) { const st = g.sets.find(x => x.id === it.setId); if (st) s += 12 * st.n; }
+      const cur = g.gear && g.gear[it.slot];
+      if (cur && cur.mech && cur.mech !== it.mech) {
+        const n = mc[cur.mech] || 0;
+        if (n >= 2) s -= 9 * (n - 1);
+      }
+    }
     return s;
   }
 

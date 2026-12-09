@@ -171,7 +171,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091330"></script>
+<script src="engine.js?v=202612091332"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -923,7 +923,7 @@ function showChoice(){
   }
   document.getElementById('ccards').innerHTML = g.choices.map((it, i) => {
     const cur = g.gear[it.slot];
-    const diff = Math.round(E.itemScore(it) - (cur ? E.itemScore(cur) : 0));
+    const diff = Math.round(E.itemScore(it, g) - (cur ? E.itemScore(cur, g) : 0));
     const mech = it.mech ? DATA.MECHANICS[it.mech] : null;
     const wpn = it.weapon ? DATA.WEAPONS[it.weapon] : null;
     const tg = [];
@@ -1121,7 +1121,7 @@ function renderSlot(){
   const el = document.getElementById('baglist');
   document.getElementById('ptitle').textContent = DATA.SLOT_NAME[curSlot] + ' · ' + g.pool[curSlot].length + ' 件';
   const cur = g.gear[curSlot];
-  const list = g.pool[curSlot].map((it, i) => ({ it, i })).sort((a, b) => E.itemScore(b.it) - E.itemScore(a.it));
+  const list = g.pool[curSlot].map((it, i) => ({ it, i })).sort((a, b) => E.itemScore(b.it, g) - E.itemScore(a.it, g));
   if(!list.length){
     el.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#4a4a54;font-size:12px;padding:50px 0">
       这个部位还没有多余装备<br><span style="font-size:10.5px">打怪掉落会自动收进来</span></div>`;
@@ -1136,8 +1136,8 @@ function renderSlot(){
       let df = '';
       const cur = g.gear[curSlot];
       if (cur) {
-        const nowS = Math.round(E.itemScore(cur));
-        const newS = Math.round(E.itemScore(it));
+        const nowS = Math.round(E.itemScore(cur, g));
+        const newS = Math.round(E.itemScore(it, g));
         const dS = newS - nowS;
         const verdict = dS > 0
           ? `<span style="color:#5ce08a;font-weight:700">战力 ${nowS} → ${newS}　↑${dS}</span>`

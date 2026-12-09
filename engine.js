@@ -896,6 +896,13 @@
         const n = mc[cur.mech] || 0;
         if (n >= 2) s -= 9 * (n - 1);
       }
+      // 跨流派冲突：新机制的对立流派已有多件时扣分
+      if (it.mech) {
+        const foes = MECH_CONFLICT[MECH_CLASS[it.mech]] || [];
+        let fn2 = 0;
+        for (const k in mc) if (mc[k] > 0 && foes.includes(MECH_CLASS[k])) fn2 += mc[k];
+        if (fn2 > 0) s -= 14 * fn2;
+      }
     }
     return s;
   }
@@ -1407,6 +1414,27 @@
     lifesteal: 'sustain', shield: 'sustain',
     combo: 'haste'
   };
+  // 跨流派冲突：清场 vs 单体、召唤物 vs 续航，抢同一份输出/资源
+  const MECH_CONFLICT = {
+    aoe: ['single'],
+    single: ['aoe'],
+    pet: ['sustain'],
+    sustain: ['pet']
+  };
+  const CLASS_NAME = { aoe: '清场', single: '单体', pet: '召唤', sustain: '续航', haste: '疾攻' };
+
+  // 与对立流派的机制同装时，每个对立件削弱 12%（最多 -36%）
+  function mechConflictPenalty(g, mech) {
+    const cls = MECH_CLASS[mech];
+    const foes = MECH_CONFLICT[cls];
+    if (!foes || !foes.length) return 1;
+    let n = 0;
+    for (const s of SLOTS) {
+      const it = g.gear[s];
+      if (it && it.mech && foes.includes(MECH_CLASS[it.mech])) n++;
+    }
+    return n <= 0 ? 1 : Math.max(0.64, 1 - n * 0.12);
+  }
 
   function mechClassPenalty(g, mech) {
     const cls = MECH_CLASS[mech];
@@ -1429,7 +1457,7 @@
       if (!fn) continue;
       const bond = bondMult(g.gear, it.mech);
       const tm = TRIG_MOD[trigger] || 1;
-      const cp = mechClassPenalty(g, it.mech);
+      const cp = mechClassPenalty(g, it.mech) * mechConflictPenalty(g, it.mech);
       fn(g, { target, dmg: baseDmg * tm * cp, power: (it.power || 1) * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
     }
   }
@@ -2083,7 +2111,7 @@
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
-    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL,
+    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS
   };
 });

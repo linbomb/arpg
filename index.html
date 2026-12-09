@@ -172,7 +172,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091808"></script>
+<script src="engine.js?v=202612091838"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1278,6 +1278,18 @@ function showChoice(){
     if(wpn) tg.push(`<span style="color:#ffb050;border-color:#7a4a1a">${wpn.icon} ${wpn.name}</span>`);
     if(it.wmod && DATA.WEAPON_MODS[it.wmod]) { const wm = DATA.WEAPON_MODS[it.wmod]; tg.push(`<span style="color:#5ce08a;border-color:#1e5a3a">${wm.icon} ${wm.name}</span>`); }
     if(mech) tg.push(`<span>${mech.icon} ${mech.name}</span>`);
+    // 跨流派冲突提示
+    if (it.mech && E.MECH_CLASS && E.MECH_CONFLICT) {
+      const foes = E.MECH_CONFLICT[E.MECH_CLASS[it.mech]] || [];
+      let fn = 0;
+      for (const k in (g.mechCounts || {})) {
+        if (g.mechCounts[k] > 0 && foes.includes(E.MECH_CLASS[k])) fn += g.mechCounts[k];
+      }
+      if (fn > 0) {
+        const fname = (E.CLASS_NAME || {})[foes[0]] || '对立';
+        tg.push(`<span style="color:#ff7070;border-color:#7a2a2a">⚠ 与${fname}流冲突 -${Math.min(36, fn * 12)}%</span>`);
+      }
+    }
     if(it.setName) tg.push(`<span style="color:#e0c060;border-color:#5a4a22">${it.setName}</span>`);
     if(it.uname) tg.push(`<span style="color:#ffd75c;border-color:#6a5a1a">${it.uname}</span>`);
     if(it.curse) tg.push(`<span style="color:#e07070;border-color:#5a2a2a">诅咒</span>`);
@@ -1646,6 +1658,25 @@ function renderChar(){
   if (g.up.master) {
     const st = DATA.STYLES.find(x => x.id === g.up.master);
     if (st) h += `<div class="grp"><div class="gt">精通</div><div class="chips"><span class="chip" style="color:#ffd75c;border:1px solid #8a6a2a">★ ${st.master.name}</span><div style="font-size:10.5px;color:#8a8a96;padding:4px 2px">${st.master.desc}</div></div></div>`;
+  }
+
+  // 流派构成
+  if (E.MECH_CLASS) {
+    const cls = {};
+    for (const k in (g.mechCounts || {})) {
+      if (g.mechCounts[k] > 0 && E.MECH_CLASS[k]) cls[E.MECH_CLASS[k]] = (cls[E.MECH_CLASS[k]] || 0) + g.mechCounts[k];
+    }
+    const keys = Object.keys(cls);
+    h += `<div class="grp"><div class="gt">流派</div><div class="chips">`;
+    if (!keys.length) h += `<span class="chip">无</span>`;
+    else for (const k of keys.sort((a,b)=>cls[b]-cls[a])) {
+      const foes = (E.MECH_CONFLICT || {})[k] || [];
+      let fn = 0;
+      for (const f of foes) fn += (cls[f] || 0);
+      const bad = fn > 0;
+      h += `<span class="chip" style="color:${bad?'#ff9090':'#9ac0ff'};border:1px solid ${bad?'#7a2a2a':'#4a6a9a'}">${(E.CLASS_NAME||{})[k]||k} ${cls[k]}${bad?' ⚠':''}</span>`;
+    }
+    h += `</div></div>`;
   }
 
   // 联动

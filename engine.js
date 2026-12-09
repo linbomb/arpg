@@ -2187,8 +2187,20 @@
         p.y += (target.y - p.y) / d * pSpd * dt;
       }
     } else {
-      p.x += Math.cos(g.time * 0.7) * p.speed * 0.5 * dt;
-      p.y += Math.sin(g.time * 0.9) * p.speed * 0.5 * dt;
+      // 视野内没有目标：主动朝最近的怪（可能在视野外）走过去找怪，
+      // 而不是原地绕圈——配合「怪物守株待兔」让战斗能持续、技能正常释放
+      const hunt = nearestEnemy(g);
+      if (hunt) {
+        const hd = dist(hunt, p);
+        const stopH = Math.min(88, p.range * 0.85);
+        if (hd > stopH) {
+          p.x += (hunt.x - p.x) / hd * pSpd * dt;
+          p.y += (hunt.y - p.y) / hd * pSpd * dt;
+        }
+      } else {
+        p.x += Math.cos(g.time * 0.7) * p.speed * 0.5 * dt;
+        p.y += Math.sin(g.time * 0.9) * p.speed * 0.5 * dt;
+      }
     }
 
     /* --- 传说：雷霆步（移动放电） --- */

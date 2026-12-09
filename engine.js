@@ -1035,7 +1035,10 @@
     recalc(g);
     g.player.hp = g.player.maxHp;
     addLog(g, `特性 · ${pk.name}`);
-    openChoices(g, 'start');
+    // 选完特性直接开打，不再额外给一次开局装备选择
+    g.choices = null;
+    g.choosing = false;
+    g.paused = false;
   }
 
   function openChoices(g, mode) {

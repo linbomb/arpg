@@ -63,12 +63,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #bonds .bd:active{transform:scale(.94)}
 .mchip{cursor:pointer;border-bottom:1px dotted #4a4a5a}
 .mchip:active{opacity:.7}
-#efftip{position:absolute;left:50%;transform:translateX(-50%);bottom:100px;max-width:300px;background:#12121a;border:1px solid #33334a;border-radius:9px;padding:10px 12px;font-size:11.5px;color:#d8d8e0;line-height:1.55;display:none;z-index:60;pointer-events:none;box-shadow:0 8px 24px #000c}
+#efftip{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;max-width:300px;background:#12121a;border:1px solid #33334a;border-radius:9px;padding:10px 12px;font-size:11.5px;color:#d8d8e0;line-height:1.55;display:none;z-index:60;pointer-events:none;box-shadow:0 8px 24px #000c}
 #efftip b{color:#ffd75c}
 .bd{display:inline-flex;align-items:center;justify-content:center;line-height:1.5;font-size:9.5px;padding:2px 7px;border-radius:9px;background:rgba(14,14,18,.85);border:1px solid #24242c;color:#6a6a76;white-space:nowrap}
 .bd.on{color:#0a0a0c;font-weight:700}
 #gear{display:none}   /* 槽位移入角色面板 */
-#skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:80px;display:flex;gap:6px;z-index:6}
+#skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;z-index:6}
 .sk{position:relative;width:44px;height:44px;border-radius:9px;background:rgba(16,17,24,.88);border:1.5px solid #262a36;overflow:hidden;transition:border-color .15s,box-shadow .15s}
 .sk .skn{position:absolute;left:0;right:0;bottom:3px;font-size:8.5px;color:#6a7080;line-height:1;text-align:center;letter-spacing:.5px;z-index:2}
 .sk.rd{border-color:#4a9eff;box-shadow:0 0 9px rgba(74,158,255,.5),inset 0 0 8px rgba(74,158,255,.18)}
@@ -86,7 +86,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 .slot .cnt{position:absolute;top:1px;right:2px;font-size:8px;color:#ffd75c;font-weight:700;z-index:2}
 #bagbtn{position:absolute;right:8px;bottom:70px;padding:7px 11px;border-radius:9px;background:#161a24;border:1px solid #3d5a8a;color:#bcd8ff;font-size:11px;z-index:5}
 #bagbtn b{color:#ffd75c}
-#log{position:absolute;bottom:132px;left:0;right:0;padding:0 12px;font-size:10.5px;color:#8a8a96;text-align:center;pointer-events:none;line-height:1.55;display:flex;flex-direction:column-reverse;max-height:50px;overflow:hidden}
+#log{position:absolute;bottom:66px;left:0;right:0;padding:0 12px;font-size:10.5px;color:#8a8a96;text-align:center;pointer-events:none;line-height:1.55;display:flex;flex-direction:column-reverse;max-height:50px;overflow:hidden}
 #log div{animation:fadeup 2.4s forwards}
 @keyframes fadeup{0%{opacity:0;transform:translateY(6px)}12%{opacity:1;transform:none}72%{opacity:1}100%{opacity:0}}
 #choice{position:absolute;inset:0;background:rgba(6,6,9,.93);display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;z-index:30}
@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092215"></script>
+<script src="engine.js?v=202612092304"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js

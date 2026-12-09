@@ -322,12 +322,14 @@
   const UNIQUES = [
     { id: 'bloodthirst', name: '嗜血', desc: '击杀回复 3% 最大生命' },
     { id: 'thunder',     name: '雷鸣', desc: '暴击时对周围放电（50% 伤害）' },
-    { id: 'vampire',     name: '血契', desc: '造成伤害的 4% 转为生命' },
-    { id: 'berserk',     name: '狂怒', desc: '生命越低攻击越高（最多 +60%）' },
+    { id: 'vampire',     name: '血契', desc: '伤害的 4% 转为生命，溢出部分转为护盾' },
+    { id: 'berserk',     name: '狂怒', desc: '生命越低伤害越高（最多 +60%）' },
     { id: 'executioner', name: '处决', desc: '对生命低于 30% 的敌人伤害翻倍' },
-    { id: 'swift',       name: '迅捷', desc: '击杀后 1.5 秒内攻速 +100%' },
+    { id: 'swift',       name: '迅捷', desc: '每次击杀立即重置攻击冷却' },
     { id: 'guardian',    name: '守护', desc: '每层免疫一次致命伤害' },
-    { id: 'greed',       name: '贪婪', desc: '攻速 +30%，但最大生命 −15%' }
+    { id: 'greed',       name: '贪婪', desc: '每次击杀永久 +0.4% 攻击（本局累积）' },
+    { id: 'echo',        name: '回响', desc: '攻击有 18% 概率立即追加一击' },
+    { id: 'frost',       name: '霜缚', desc: '命中使敌人减速 40%，持续 1.2 秒' }
   ];
 
   const EKINDS = [
@@ -952,6 +954,7 @@
     if (hasUnique(g, 'greed')) { hp *= 0.85; aspeed += 30; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
     if (u.master) atk *= 1.55;   // 流派精通：额外 +55% 攻击
+    if (g._greedStacks) atk *= 1 + g._greedStacks * 0.004;   // 贪婪累积
     // 淬炼强化（上限见 UPG_TYPES）
     if (g.up.atk) atk *= 1 + g.up.atk * 0.09;
     if (g.up.hp) hp *= 1 + g.up.hp * 0.14;
@@ -1045,8 +1048,16 @@
     }
     // 传说：血契（伤害转生命）
     if (hasUnique(g, 'vampire')) {
-      p0.hp = Math.min(p0.maxHp, p0.hp + dmg * 0.04);
+      const heal = dmg * 0.04, before = p0.hp;
+      p0.hp = Math.min(p0.maxHp, p0.hp + heal);
+      const over = heal - (p0.hp - before);
+      if (over > 0 && g.res) {
+        const cap = Math.max(40, g.res.shieldMax || 0);
+        g.res.shield = Math.min(cap, (g.res.shield || 0) + over);
+      }
     }
+    // 传说：霜缚（命中减速）
+    if (hasUnique(g, 'frost')) e.slowT = Math.max(e.slowT || 0, 1.2);
     // 传说：雷鸣（暴击放电）
     if (crit && hasUnique(g, 'thunder') && !(opts && opts.noChain)) {
       for (const e2 of g.enemies.slice()) {
@@ -1220,6 +1231,13 @@
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
+    // 传说：迅捷（击杀重置攻击冷却）
+    if (hasUnique(g, 'swift')) g.player.atkCd = 0;
+    // 传说：贪婪（击杀永久 +0.4% 攻击）
+    if (hasUnique(g, 'greed')) {
+      g._greedStacks = (g._greedStacks || 0) + 1;
+      g.player.atk = Math.round(g.player.atk * 1.004 * 100) / 100;
+    }
     // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
     if (e.boss) {
       pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
@@ -1333,7 +1351,7 @@
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
-      over: false, win: false,
+      over: false, win: false, _greedStacks: 0,
       bonds: [], mechCounts: {}, log: []
     };
     recalc(g);
@@ -1605,6 +1623,8 @@
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
       if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
+      // 传说：回响（18% 概率立即追加一击）
+      if (hasUnique(g, 'echo') && g.rng() < 0.18) p.atkCd = 0;
     }
 
     /* --- 敌人行动 --- */
@@ -1612,6 +1632,7 @@
       const e = g.enemies[i];
       if (!e || e.hp <= 0) continue;
       e.flash = Math.max(0, e.flash - dt);
+      if (e.slowT > 0) e.slowT = Math.max(0, e.slowT - dt);
       if (e.spawn > 0) e.spawn = Math.max(0, e.spawn - dt);
       // 中毒：每 0.5 秒结算一次
       if (e.poisonT > 0) {
@@ -1643,8 +1664,9 @@
       }
       if (e.aggro) {
         if (d > e.r + p.r - 4) {
-          e.x += (p.x - e.x) / d * e.speed * dt;
-          e.y += (p.y - e.y) / d * e.speed * dt;
+          const spdMul = (e.slowT > 0) ? 0.6 : 1;
+          e.x += (p.x - e.x) / d * e.speed * spdMul * dt;
+          e.y += (p.y - e.y) / d * e.speed * spdMul * dt;
         } else {
           e.cd -= dt;
           if (e.cd <= 0) {

@@ -387,7 +387,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.226,
+    enemyHpGrow: 0.145,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -618,7 +618,9 @@
       for (const k of avail) { if ((r -= MODS[k].w) < 0) { pick = k; break; } }
       avail.splice(avail.indexOf(pick), 1);
       const M = MODS[pick];
-      const v = M.min + Math.floor(rng() * (M.max - M.min + 1));
+      // 词条数值随深度成长：越深越强，让后期换装仍有明显提升（决策点持续有价值）
+      const dScale = 1 + Math.max(0, (depth || 1) - 1) * 0.055;
+      const v = Math.max(1, Math.round((M.min + Math.floor(rng() * (M.max - M.min + 1))) * dScale));
       mods.push({ k: pick, v });
     }
 
@@ -1452,7 +1454,7 @@
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0052;   // 后期陡增：放大"会不会选装备"的差距
+    const late = Math.max(0, d - 16) * 0.0105;   // 后期陡增：放大"会不会选装备"的差距
     const rm = g.routeMod;
     const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
@@ -1497,7 +1499,7 @@
   function spawnBoss(g) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0052;
+    const late = Math.max(0, d - 16) * 0.0105;
     const rm = g.routeMod;
     const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;

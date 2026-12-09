@@ -12,6 +12,19 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  /* ---------------- 武器外观分类 ----------------
+     决定普攻表现：近战挥砍 / 法杖放法球 / 弓弩射箭 / 火枪弹丸 / 投掷飞刀 */
+  const WEAPON_KIND = {
+    w12:'staff', w13:'staff', w23:'staff',
+    w14:'bow',   w15:'bow',
+    w16:'gun',
+    w17:'throw'
+  };
+  function weaponKind(g) {
+    const it = g && g.gear && g.gear.weapon;
+    return (it && WEAPON_KIND[it.img]) || 'melee';
+  }
+
   /* ---------------- 工具 ---------------- */
   function mulberry32(a) {
     return function () {
@@ -1750,7 +1763,16 @@
           if (da > Math.PI) da = Math.PI * 2 - da;
           targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
         }
-        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+        const kd = weaponKind(g);
+        if (kd === 'melee') {
+          pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+        } else {
+          // 远程/法术：从武器尖端飞出投射物
+          const ax = p.x + Math.cos(p.face) * 17, ay = p.y + Math.sin(p.face) * 17;
+          const ws = (typeof WSTYLE !== 'undefined' && g.gear.weapon && WSTYLE[g.gear.weapon.img]) || { c: '#cfe8ff', c2: '#ffffff' };
+          pushFx(g, { t: 'bolt', kd, x0: ax, y0: ay, x1: near.x, y1: near.y, c: ws.c, c2: ws.c2,
+                      life: kd === 'gun' ? 0.09 : 0.13, max: kd === 'gun' ? 0.09 : 0.13, big: isCrit });
+        }
       }
       // 分裂/弹射词条：额外命中最近的 N 个（全武器通用，投射物对近战武器等价换算）
       const es = (g.mods.split || 0)
@@ -2111,7 +2133,7 @@
     DATA: { MODS, RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
-    applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
+    applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier, weaponKind, WEAPON_KIND,
     makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS
   };

@@ -1252,7 +1252,7 @@
         color: crit ? '#ffd75c' : '#ff6a5a', life: 0.34, max: 0.34, r: 1.6 + g.rng() * 1.6 });
     }
     if (!opts || !opts.silent) {
-      pushFx(g, { t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(dmg),
+      pushFx(g, { t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(Math.round(dmg)),
         color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
     }
     if (e.hp <= 0) killEnemy(g, e);
@@ -2220,7 +2220,7 @@
     if (r.shield > 0) {
       const absorb = Math.min(r.shield, dmg);
       r.shield -= absorb; dmg -= absorb;
-      pushFx(g, { t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + absorb, color: '#8ab4ff', life: 0.7, max: 0.7 });
+      pushFx(g, { t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + Math.round(absorb), color: '#8ab4ff', life: 0.7, max: 0.7 });
       // 质变·荆棘：护盾破碎时对周围造成最大生命 40% 伤害
       if (r.shield <= 0 && absorb > 0 && g.mut && g.mut.has('shield')) {
         const thorn = Math.round(p.maxHp * 0.4);
@@ -2237,7 +2237,7 @@
     }
     if (dmg > 0) {
       p.hp -= dmg; p.flash = 0.16;
-      pushFx(g, { t: 'text', x: p.x, y: p.y - 22, txt: '-' + dmg, color: '#ff6b6b', life: 0.8, max: 0.8 });
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 22, txt: '-' + Math.round(dmg), color: '#ff6b6b', life: 0.8, max: 0.8 });
       // 反伤：对攻击者周围造成伤害
       if (r.thorns > 0) {
         for (const e of g.enemies.slice()) {

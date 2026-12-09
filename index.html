@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092240"></script>
+<script src="engine.js?v=202612100720"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -806,6 +806,9 @@ function drawWeaponSlash(f, a){
 /* 按颜色识别怪物种类，渲染层零引擎改动 */
 function enemyKind(e){
   if(e.boss) return 'boss';
+  if(e.ai === 'explode') return 'bomber';
+  if(e.ai === 'shoot') return 'archer';
+  if(e.ai === 'split') return 'slime';
   switch(e.color){
     case '#d4703a': return 'swarm';
     case '#6a7a4a': return 'zombie';
@@ -872,6 +875,38 @@ function enemyShape(kind, er, flash, t, e){
     for(let i=0;i<3;i++){ const a = i*2.094 + 0.5;
       ctx.lineTo(Math.cos(a)*er*0.55, Math.sin(a)*er*0.55); }
     ctx.closePath(); ctx.fill();
+  } else if(kind === 'bomber'){
+    // 自爆虫：鼓胀的圆 + 引信脉动
+    const pulse = e && e.fuse ? 1 + e.fuse * 0.16 : 1;
+    const r = er * pulse;
+    ctx.arc(0, 0, r, 0, 6.283); ctx.fill();
+    ctx.fillStyle = flash > 0 ? '#fff' : (e && e.fuse > 0.4 ? '#ffd24a' : 'rgba(0,0,0,.28)');
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.42, 0, 6.283); ctx.fill();
+    // 尖刺
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = Math.max(1, er*0.13);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*r*0.9, Math.sin(a)*r*0.9);
+      ctx.lineTo(Math.cos(a)*r*1.35, Math.sin(a)*r*1.35);
+      ctx.stroke();
+    }
+  } else if(kind === 'archer'){
+    // 暗箭手：瘦长菱形 + 背后箭羽
+    ctx.moveTo(er*1.35, 0); ctx.lineTo(0, -er*0.75); ctx.lineTo(-er*0.95, 0); ctx.lineTo(0, er*0.75);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.32)'; ctx.lineWidth = Math.max(1, er*0.1);
+    ctx.beginPath();
+    ctx.moveTo(-er*0.95,-er*0.35); ctx.lineTo(-er*1.6,-er*0.75);
+    ctx.moveTo(-er*0.95, er*0.35); ctx.lineTo(-er*1.6, er*0.75);
+    ctx.stroke();
+  } else if(kind === 'slime'){
+    // 裂体：水泡形 + 内部气泡
+    ctx.ellipse(0, er*0.12, er*1.06, er*0.9, 0, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.2)';
+    ctx.beginPath(); ctx.ellipse(-er*0.32, -er*0.3, er*0.32, er*0.22, -0.5, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.arc(er*0.34, er*0.28, er*0.2, 0, 6.283); ctx.fill();
   } else {
     ctx.arc(0,0,er,0,6.283); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.12)';
@@ -885,6 +920,9 @@ function enemyEyes(kind, er){
   if(kind === 'swarm'){ ex = er*0.52; ey = er*0.26; rr = er*0.12; }
   if(kind === 'golem'){ ex = er*0.26; ey = er*0.34; rr = er*0.15; }
   if(kind === 'ghost'){ ex = er*0.34; ey = er*0.34; rr = er*0.16; }
+  if(kind === 'bomber'){ ex = er*0.42; ey = er*0.24; rr = er*0.14; }
+  if(kind === 'archer'){ ex = er*0.42; ey = er*0.24; rr = er*0.13; }
+  if(kind === 'slime'){ ex = er*0.38; ey = er*0.28; rr = er*0.15; }
   if(kind === 'boss'){ ex = er*0.30; ey = er*0.36; rr = er*0.14; }
   if(kind === 'ghost'){
     ctx.fillStyle = 'rgba(225,245,255,.95)';
@@ -1152,6 +1190,19 @@ function draw(){
     ctx.fillStyle = '#e8503a'; ctx.beginPath();
     for (const b of bossBars) ctx.rect(b[0], b[1], b[2]*b[3], 3);
     ctx.fill();
+  }
+
+  // 敌方投射物
+  if (g.eproj && g.eproj.length) {
+    for (const pr of g.eproj) {
+      if (pr.x < vL || pr.x > vR || pr.y < vT || pr.y > vB) continue;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = pr.color; ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r * 2.1, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pr.r * 0.7, 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
   }
 
   // 地雷

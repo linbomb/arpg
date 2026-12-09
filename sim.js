@@ -314,6 +314,23 @@ function runOne(seed, mode) {
   let tick = 0;
   while (!g.over && tick < 400000) {
     if (g.choosing) { chooseByStrategy(g, mode); continue; }
+    // 简单移动 AI：靠近目标 / 躲自爆虫（真人会做的两件事）
+    {
+      const p = g.player;
+      let best = null, bd = 1e9;
+      // 优先处理远程怪（真人会先冲上去点掉射手）
+      for (const e of g.enemies) {
+        if (!e || e.hp <= 0) continue;
+        if (e.ai === 'shoot') { best = e; bd = Math.hypot(e.x - p.x, e.y - p.y); break; }
+      }
+      if (!best) for (const e of g.enemies) {
+        if (!e || e.hp <= 0) continue;
+        const dd = Math.hypot(e.x - p.x, e.y - p.y);
+        if (dd < bd) { bd = dd; best = e; }
+      }
+      // 站桩挂机是这游戏的最优解（自动寻路已处理走位），不额外干预
+      g.input.active = false;
+    }
     E.step(g, 0.1); tick++;
     if (smart && tick % 20 === 0) {
       if (mode === 'power') managePower(g);

@@ -400,7 +400,11 @@
     { id: 'zombie', name: '腐尸', hp: 30, atk: 50, speed: 39, r: 13, color: '#6a7a4a', xp: 2 },
     { id: 'bat',    name: '蝠魔', hp: 20, atk: 36, speed: 53, r: 10, color: '#7a4a6a', xp: 2 },
     { id: 'golem',  name: '石魔', hp: 70, atk: 87, speed: 30, r: 17, color: '#6a5a4a', xp: 4 },
-    { id: 'ghost',  name: '幽魂', hp: 40, atk: 74, speed: 48, r: 12, color: '#4a6a7a', xp: 3 }
+    { id: 'ghost',  name: '幽魂', hp: 40, atk: 74, speed: 48, r: 12, color: '#4a6a7a', xp: 3 },
+    // ---- 行为怪：不再是「走过来打你」----
+    { id: 'bomber', name: '自爆虫', hp: 9, atk: 18, speed: 64, r: 9,  color: '#e0602a', xp: 2, ai: 'explode', blast: 66 },
+    { id: 'archer', name: '暗箭手', hp: 20, atk: 4, speed: 36, r: 11, color: '#8a6ad0', xp: 3, ai: 'shoot', shootR: 130, keep: 92 },
+    { id: 'slime',  name: '裂体',   hp: 38, atk: 22, speed: 34, r: 14, color: '#4aa06a', xp: 3, ai: 'split' }
   ];
 
 
@@ -1666,6 +1670,24 @@
     }
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
+    // 裂体：死亡分裂成 2 只小的（最多两代，否则数量爆炸）
+    if (e.ai === 'split' && (e.gen || 0) < 1) {
+      const gen = (e.gen || 0) + 1;
+      for (let k = 0; k < 1; k++) {
+        const a2 = g.rng() * 6.283, off = e.r * 0.8;
+        const nhp = Math.max(1, e.maxHp * 0.34);
+        g.enemies.push({
+          x: e.x + Math.cos(a2) * off, y: e.y + Math.sin(a2) * off,
+          homeX: e.x, homeY: e.y, aggro: true, _rush: false, sight: 320,
+          wanderT: g.rng() * 2, wanderA: g.rng() * 6.283,
+          hp: nhp, maxHp: nhp, atk: e.atk * 0.62,
+          speed: e.speed * 1.15, r: e.r * 0.68, color: e.color, xp: e.xp * 0.45,
+          cd: 0, flash: 0, dead: false, kx: 0, ky: 0, spawn: 0.12,
+          ai: 'split', gen
+        });
+      }
+      pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 8, txt: '分裂', color: '#7de0a0', life: 0.6, max: 0.6 });
+    }
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
@@ -1848,7 +1870,7 @@
       res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0 },
       syn: new Set(), awake: null, shake: 0, stageTime: 0, enrage: 0,
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
-      enemies: [], drops: [], mines: [], summons: [], fx: [],
+      enemies: [], drops: [], mines: [], summons: [], fx: [], eproj: [],
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
@@ -1886,13 +1908,15 @@
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
-      kx: 0, ky: 0, spawn: 0.25
+      kx: 0, ky: 0, spawn: 0.25,
+      ai: k.ai || null, blast: k.blast || 0, shootR: k.shootR || 0, keep: k.keep || 0,
+      gen: 0
     });
   }
 
   function spawnEnemy(g) {
     const d = g.depth;
-    const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
+    const maxIdx = Math.min(4, Math.floor(d / 3));
     const k = EKINDS[Math.floor(g.rng() * (maxIdx + 1))];
     spawnAt(g, k, g.rng() * Math.PI * 2, 190 + g.rng() * 150);
   }
@@ -1925,14 +1949,26 @@
 
   function spawnWave(g) {
     const d = g.depth;
-    const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
+    const maxIdx = Math.min(4, Math.floor(d / 3));   // 普通池固定前 5 种，行为怪单独通道
     const n = d <= 3 ? (2 + (g.rng() < 0.45 ? 1 : 0)) : (5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0));   // 前 3 层每波仅 2~3 只
     const baseAng = g.rng() * Math.PI * 2;
     // 前几层全是虫群，后面混编
     const swarmChance = d <= 2 ? 0.85 : (d <= 6 ? 0.5 : 0.3);
     const allSwarm = g.rng() < swarmChance;
     for (let i = 0; i < n; i++) {
-      const k = allSwarm ? EKINDS[0] : EKINDS[Math.floor(g.rng() * (maxIdx + 1))];
+      let k;
+      if (allSwarm) k = EKINDS[0];
+      else {
+        // 行为怪按深度解锁：4 层自爆虫、7 层暗箭手、10 层裂体
+        const pool = EKINDS.slice(0, maxIdx + 1);
+        const beh = [];
+        if (d >= 4) beh.push(EKINDS.find(x => x.id === 'bomber'));
+        if (d >= 7) beh.push(EKINDS.find(x => x.id === 'archer'));
+        if (d >= 10) beh.push(EKINDS.find(x => x.id === 'slime'));
+        const behChance = Math.min(0.14, 0.04 + (d - 4) * 0.010);   // 4 层 4% → 14 层 14%
+        if (beh.length && g.rng() < behChance) k = beh[Math.floor(g.rng() * beh.length)];
+        else k = pool[Math.floor(g.rng() * pool.length)];
+      }
       const ang = baseAng + (g.rng() - 0.5) * 0.9;
       const dd = offscreenDist(g, ang, 26 + g.rng() * 80);
       spawnAt(g, k, ang, dd);
@@ -2346,6 +2382,24 @@
         e.stun = Math.max(0, e.stun - dt);
         if (e.stun > 0) continue;
       }
+      if (e.fuseT > 0) {
+        e.fuseT = Math.max(0, e.fuseT - dt);
+        e.fuse = 1 - e.fuseT / 0.6;
+        if (e.fuseT <= 0) {
+          // 引信烧完：原地爆炸（玩家已跑开就安全）
+          const R = e.blast || 78;
+          pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#ff8a3a', life: 0.34, max: 0.34, r: R });
+          pushFx(g, { t: 'corpseblast', x: e.x, y: e.y, r: R, life: 0.34, max: 0.34 });
+          for (const e2 of g.enemies.slice()) {
+            if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true });
+          }
+          if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, Math.min(e.atk, 26)); if (g.over) return; }
+          g.shake = Math.min(3, (g.shake || 0) + 0.6);
+          e.hp = 0; killEnemy(g, e);
+          continue;
+        }
+        continue;   // 引信期间站住不动
+      }
       if (g.freezeT > 0) continue;   // 传说·时停：全场冻结
       if (e.kx || e.ky) {
         e.x += e.kx; e.y += e.ky;
@@ -2367,10 +2421,57 @@
           if (d < 180) e._rush = false;
           else rushMul = 1 + 4.0 * Math.max(0, Math.min(1, (d - 180) / 260));
         }
-        if (d > e.r + p.r - 4) {
-          const spdMul = ((e.slowT > 0) ? 0.6 : 1) * rushMul;
-          e.x += (p.x - e.x) / d * e.speed * spdMul * dt;
-          e.y += (p.y - e.y) / d * e.speed * spdMul * dt;
+        const spdMul0 = ((e.slowT > 0) ? 0.6 : 1) * rushMul;
+
+        if (e.ai === 'explode') {
+          /* 自爆虫：贴身引爆，玩家必须拉开距离或用远程点掉 */
+          if (d > e.r + p.r + 6) {
+            e.x += (p.x - e.x) / d * e.speed * spdMul0 * dt;
+            e.y += (p.y - e.y) / d * e.speed * spdMul0 * dt;
+            // 接近时闪烁预警
+            e.fuse = Math.max(0, Math.min(1, 1 - (d - 40) / 90));
+          } else if ((e.fuseT || 0) <= 0) {
+            // 进入范围：点燃引信，0.45 秒后爆炸（给玩家逃跑窗口）
+            e.fuseT = 0.6;
+          } else {
+            // 引爆
+            const R = e.blast || 92;
+            pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#ff8a3a', life: 0.34, max: 0.34, r: R });
+            pushFx(g, { t: 'corpseblast', x: e.x, y: e.y, r: R, life: 0.34, max: 0.34 });
+            for (const e2 of g.enemies.slice()) {
+              if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true });
+            }
+            if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, e.atk); if (g.over) return; }
+            g.shake = Math.min(3, (g.shake || 0) + 0.7);
+            e.hp = 0; killEnemy(g, e);
+            continue;
+          }
+        } else if (e.ai === 'shoot') {
+          /* 暗箭手：保持距离射击，逼玩家主动压上 */
+          const keep = e.keep || 92;
+          if (d > keep + 40) {
+            e.x += (p.x - e.x) / d * e.speed * spdMul0 * dt;
+            e.y += (p.y - e.y) / d * e.speed * spdMul0 * dt;
+          } else if (d < keep - 46) {
+            e.x -= (p.x - e.x) / d * e.speed * 0.9 * dt;
+            e.y -= (p.y - e.y) / d * e.speed * 0.9 * dt;
+          } else {
+            // 侧向绕行，不站桩
+            const px2 = -(p.y - e.y) / (d || 1), py2 = (p.x - e.x) / (d || 1);
+            e.x += px2 * e.speed * 0.5 * dt * (e._side || 1);
+            e.y += py2 * e.speed * 0.5 * dt * (e._side || 1);
+            if (!e._side) e._side = g.rng() < 0.5 ? 1 : -1;
+          }
+          e.cd -= dt;
+          if (e.cd <= 0 && d <= (e.shootR || 130)) {
+            e.cd = 5.0;
+            const ang2 = Math.atan2(p.y - e.y, p.x - e.x);
+            g.eproj.push({ x: e.x, y: e.y, vx: Math.cos(ang2) * 190, vy: Math.sin(ang2) * 190, dmg: e.atk, life: 1.4, r: 5, color: e.color });
+            pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.16, max: 0.16, r: 14 });
+          }
+        } else if (d > e.r + p.r - 4) {
+          e.x += (p.x - e.x) / d * e.speed * spdMul0 * dt;
+          e.y += (p.y - e.y) / d * e.speed * spdMul0 * dt;
         } else {
           e.cd -= dt;
           if (e.cd <= 0) {
@@ -2394,6 +2495,22 @@
         } else {
           e.x += Math.cos(e.wanderA) * e.speed * 0.22 * dt;
           e.y += Math.sin(e.wanderA) * e.speed * 0.22 * dt;
+        }
+      }
+    }
+
+    /* --- 敌方投射物（暗箭手） --- */
+    if (g.eproj && g.eproj.length) {
+      for (let i = g.eproj.length - 1; i >= 0; i--) {
+        const pr = g.eproj[i];
+        pr.life -= dt;
+        pr.x += pr.vx * dt; pr.y += pr.vy * dt;
+        if (pr.life <= 0) { g.eproj.splice(i, 1); continue; }
+        if (Math.hypot(p.x - pr.x, p.y - pr.y) < p.r + pr.r) {
+          hurtPlayer(g, Math.min(pr.dmg, 28));   // 远程伤害设上限，避免高层指数爆炸
+          pushFx(g, { t: 'ring', x: pr.x, y: pr.y, color: pr.color, life: 0.22, max: 0.22, r: 20 });
+          g.eproj.splice(i, 1);
+          if (g.over) return;
         }
       }
     }

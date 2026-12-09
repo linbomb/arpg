@@ -1846,7 +1846,7 @@
   function spawnWave(g) {
     const d = g.depth;
     const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
-    const n = 5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0);
+    const n = (d <= 3 ? 3 : 5) + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0);   // 前 3 层每波少 2 只
     const baseAng = g.rng() * Math.PI * 2;
     // 前几层全是虫群，后面混编
     const swarmChance = d <= 2 ? 0.85 : (d <= 6 ? 0.5 : 0.3);
@@ -1897,9 +1897,11 @@
 
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
-    const cap = TUNE.enemyCapBase + g.depth * TUNE.enemyCapPerDepth;
+    const cap = (g.depth <= 3 ? 24 : TUNE.enemyCapBase) + g.depth * TUNE.enemyCapPerDepth;   // 前 3 层同屏上限压到 24+层数×10
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
-      g.spawnTimer = Math.max(0.40, 0.18 + g.depth * 0.024);   // 前两层极密：不选清怪能力就会被围死
+      g.spawnTimer = g.depth <= 3
+        ? Math.max(0.55, 0.45 + g.depth * 0.05)      // 前 3 层放慢刷怪（0.50/0.55/0.60s）
+        : Math.max(0.40, 0.18 + g.depth * 0.024);
       spawnWave(g);
     }
 

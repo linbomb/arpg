@@ -2202,14 +2202,17 @@
           targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
         }
         const kd = weaponKind(g);
+        // 三连击：每次普攻轮换动作（0/1/2），由渲染层按 variant 画不同刀光
+        p.atkV = ((p.atkV || 0) + 1) % 3;
+        const av = p.atkV;
         if (kd === 'melee') {
-          pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+          pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16 + av * 0.015, max: 0.16 + av * 0.015, big: isCrit, variant: av });
         } else {
           // 远程/法术：从武器尖端飞出投射物
           const ax = p.x + Math.cos(p.face) * 17, ay = p.y + Math.sin(p.face) * 17;
           const ws = (typeof WSTYLE !== 'undefined' && g.gear.weapon && WSTYLE[g.gear.weapon.img]) || { c: '#cfe8ff', c2: '#ffffff' };
           pushFx(g, { t: 'bolt', kd, x0: ax, y0: ay, x1: near.x, y1: near.y, c: ws.c, c2: ws.c2,
-                      life: kd === 'gun' ? 0.09 : 0.13, max: kd === 'gun' ? 0.09 : 0.13, big: isCrit });
+                      life: kd === 'gun' ? 0.09 : 0.13, max: kd === 'gun' ? 0.09 : 0.13, big: isCrit, variant: av });
         }
       }
       // 分裂/弹射词条：额外命中最近的 N 个（全武器通用，投射物对近战武器等价换算）

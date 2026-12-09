@@ -513,12 +513,15 @@
   const EXEC = {
     split(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target && inViewOf(g, e))
-        .sort((a, b) => dist(a, g.player) - dist(b, g.player));
+      // 分裂范围：以主目标为中心，不是全屏。半径随等级/强化略微扩大
+      const spR = 96 + (ctx.bonus || 0) * 18 + (g.awake === 'split' ? 30 : 0);
+      const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target && inViewOf(g, e)
+          && dist(e, ctx.target) <= spR)
+        .sort((a, b) => dist(a, ctx.target) - dist(b, ctx.target));
       const n = (g.awake === 'split' ? 4 : 2) + (ctx.bonus || 0) + (g.up.master === 'bomber' ? 3 : 0);
       const mutSplit = g.mut && g.mut.has('split') && !ctx.mutLv;
       for (let i = 0; i < n && i < others.length; i++) {
-        dealDamage(g, others[i], ctx.dmg * 0.72 * ctx.power);
+        dealDamage(g, others[i], ctx.dmg * 0.60 * ctx.power);
         // 弹片视觉：从主目标飞向被弹射目标（让玩家看到"为什么远处怪掉血"）
         pushFx(g, { t: 'line', x: ctx.target.x, y: ctx.target.y, x2: others[i].x, y2: others[i].y, color: '#ffd08a', life: 0.15, max: 0.15 });
         pushFx(g, { t: 'ring', x: others[i].x, y: others[i].y, color: '#ffd08a', life: 0.18, max: 0.18, r: (others[i].r || 10) * 1.5 });

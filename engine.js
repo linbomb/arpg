@@ -2191,13 +2191,14 @@
           cur = best;
         }
       } else {
-        // slash：近身扇形
+        // slash：近身扇形（只打朝向 ±120° 内，背后不打，与刀光视觉一致）
         const FRONT = 1.05 + (g.mods.aoe || 0) * 0.006;
         for (const e of g.enemies) {
           if (!e || e.hp <= 0) continue;
           if (dist(e, p) > p.range + e.r * 0.5) continue;
           let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
+          if (da > 2.1) continue;                    // 背后 60° 锥形内不再命中
           targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
         }
         const kd = weaponKind(g);

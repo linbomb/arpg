@@ -11,7 +11,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #hud{position:absolute;top:0;left:0;right:0;padding:8px 12px;pointer-events:none}
 .toprow{display:flex;justify-content:space-between;font-size:11px;color:#8a8a96;margin-bottom:4px;letter-spacing:.4px}
 .toprow b{color:#e8e8ea}
-.hpbar{height:9px;border-radius:5px;background:#1a1a20;overflow:hidden;box-shadow:0 0 0 1px #26262e}
+.hpbar{height:16px;border-radius:5px;background:#1a1a20;overflow:hidden;box-shadow:0 0 0 1px #26262e;position:relative}
+.hpbar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;letter-spacing:.5px}
 .hpbar>i{display:block;height:100%;background:linear-gradient(90deg,#c0392b,#e74c3c);transition:width .12s}
 .xpbar{height:3px;border-radius:2px;background:#14141a;overflow:hidden;margin-top:3px}
 .xpbar>i{display:block;height:100%;background:linear-gradient(90deg,#2472a8,#3498db);transition:width .12s}
@@ -145,7 +146,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <canvas id="cv"></canvas>
 <div id="hud">
   <div class="toprow"><span>深度 <b id="depth">1</b>/<span id="maxd">30</span></span><span>Lv <b id="lv">1</b></span><span>进度 <b id="prog">0/40</b></span></div>
-  <div class="hpbar"><i id="hp" style="width:100%"></i></div>
+  <div class="hpbar"><i id="hp" style="width:100%"></i><span id="hptxt">100/100</span></div>
   <div class="xpbar"><i id="xp" style="width:0%"></i></div>
 </div>
 <div id="res"><span id="resCombo"></span><span id="resShield"></span></div>
@@ -172,7 +173,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091905"></script>
+<script src="engine.js?v=202612091922"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1448,6 +1449,12 @@ document.getElementById('cskip').addEventListener('click', () => {
 function updateHud(){
   const p = g.player;
   document.getElementById('hp').style.width = Math.max(0, Math.min(100, (p.maxHp > 0 ? p.hp/p.maxHp*100 : 0))) + '%';
+  const hptxt = document.getElementById('hptxt');
+  if (hptxt) {
+    const h = Math.max(0, Math.round(p.hp)), m = Math.max(1, Math.round(p.maxHp));
+    hptxt.textContent = h + ' / ' + m;
+    hptxt.style.color = (p.hp / p.maxHp < 0.3) ? '#ff8a8a' : '#fff';
+  }
   document.getElementById('xp').style.width = (g.xp/g.xpNeed*100) + '%';
   document.getElementById('depth').textContent = g.depth;
   document.getElementById('maxd').textContent = DATA.TUNE.maxDepth;

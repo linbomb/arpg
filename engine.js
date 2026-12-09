@@ -553,7 +553,7 @@
     shield(g, ctx) {
       const r = g.res;
       r.shieldMax = TUNE.shieldMax * (1 + (ctx.bonus || 0)) * (g.awake === 'shield' ? 2 : 1) * (g.up.master === 'guardian' ? 1.8 : 1);
-      r.shield = Math.min(r.shieldMax, r.shield + TUNE.shieldPerHit * ctx.power);
+      r.shield = Math.min(r.shieldMax, r.shield + r.shieldMax * 0.18 * ctx.power);
     },
     combo(g, ctx) {
       const r = g.res;
@@ -1163,7 +1163,8 @@
     const mc0 = mechCounts(g.gear);
     g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
     if (!g.res.comboMax) g.res.combo = 0;
-    g.res.shieldMax = (mc0.shield || 0) > 0 ? TUNE.shieldMax * (1 + u.shieldBonus) : 0;
+    const shieldGrow = 1 + (g.level - 1) * 0.16;   // 护盾上限随等级成长，不再是死数 40
+    g.res.shieldMax = (mc0.shield || 0) > 0 ? Math.round(TUNE.shieldMax * (1 + u.shieldBonus) * shieldGrow) : 0;
     if (g.syn.has('summonShield') && g.res.shieldMax > 0) g.res.shieldMax *= 1.6;   // 共生
     if (!g.res.shieldMax) g.res.shield = 0;
     return p;
@@ -1190,7 +1191,7 @@
       p0.hp = Math.min(p0.maxHp, p0.hp + heal);
       const over = heal - (p0.hp - before);
       if (over > 0 && g.res) {
-        const cap = Math.max(40, g.res.shieldMax || 0);
+        const cap = Math.max(40, g.res.shieldMax || 0);   // 护盾上限已随等级成长
         g.res.shield = Math.min(cap, (g.res.shield || 0) + over);
       }
     }

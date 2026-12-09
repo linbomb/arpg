@@ -692,7 +692,8 @@
     return 0;
   }
   function makeChoices(g, mode) {
-    const n = TUNE.choiceCount;
+    const n = TUNE.choiceCount + (g.choiceBonus || 0);
+    g.choiceBonus = 0;
     // 槽位：固定包含"当前最弱/空槽"，其余随机（既补短板又保留滚雪球空间）
     const ranked = SLOTS.slice().sort((a, b) => itemScore(g.gear[a]) - itemScore(g.gear[b]));
     const rest = ranked.slice(1);
@@ -712,8 +713,30 @@
       const slot = slots[i % slots.length];
       const ri = mode === 'start' ? 1 : rollChoiceRarity(g);
       let it;
-      // 第三张有 55% 概率变成「淬炼」：不换装、永久强化一个维度（有上限，满了不再出现）
+      // 第三张是「成长位」：淬炼 / 重铸 / 路线 三选一
       if (i === 2 && mode !== 'start') {
+        const roll3 = g.rng();
+        const main = mainMech(g);
+        const canReforge = !!main && SLOTS.some(s2 => g.gear[s2] && g.gear[s2].mech && g.gear[s2].mech !== main);
+        if (roll3 < 0.18 && canReforge) {
+          const cand = SLOTS.filter(s2 => g.gear[s2] && g.gear[s2].mech && g.gear[s2].mech !== main)
+            .sort((a, b) => itemScore(g.gear[a], g) - itemScore(g.gear[b], g));
+          const slotR = cand[0], tgt = g.gear[slotR];
+          const M = MECHANICS[main], OM = MECHANICS[tgt.mech];
+          out.push({ kind: 'reforge', name: '重铸', icon: '⟳', color: '#8ad0ff', slot: slotR,
+                     fromMech: tgt.mech, toMech: main,
+                     desc: `${SLOT_NAME[slotR]}：${OM ? OM.name : tgt.mech} → ${M ? M.name : main}` });
+          continue;
+        }
+        if (roll3 < 0.32) {
+          const routes = [
+            { route: 'elite', name: '精英之路', icon: '☠', color: '#ff8a5c', desc: '下一层敌人 +50%，击杀需求 −30%' },
+            { route: 'vault', name: '宝库之路', icon: '◈', color: '#ffd75c', desc: '下一层击杀需求减半，多一个选项' },
+            { route: 'rest',  name: '休整之路', icon: '⛨', color: '#7ee0a0', desc: '下一层只有 6 只怪，回满生命' }
+          ];
+          out.push({ kind: 'route', ...routes[Math.floor(g.rng() * routes.length)] });
+          continue;
+        }
         const avail = UPG_TYPES.filter(u => (g.up[u.key] || 0) < u.max);
         if (avail.length) {
           const u = avail[Math.floor(g.rng() * avail.length)];
@@ -743,6 +766,23 @@
     if (!g.choices) return false;
     const it = g.choices[idx];
     if (!it) return false;
+    if (it.kind === 'reforge') {
+      const tgt = g.gear[it.slot];
+      if (!tgt) return false;
+      tgt.mech = it.toMech;
+      if (!tgt.trigger) tgt.trigger = 'onHit';
+      if (!tgt.power) tgt.power = 1;
+      g.choices = null; g.choosing = false; g.paused = false;
+      recalc(g);
+      addLog(g, `重铸 ${SLOT_NAME[it.slot]} → ${(MECHANICS[it.toMech] || {}).name || it.toMech}`);
+      return true;
+    }
+    if (it.kind === 'route') {
+      g.nextRoute = it.route;
+      g.choices = null; g.choosing = false; g.paused = false;
+      addLog(g, `选择路线：${it.name}`);
+      return true;
+    }
     if (it.kind === 'upg') {
       const cur = g.up[it.key] || 0;
       if (cur >= it.max) return false;
@@ -1362,7 +1402,7 @@
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
-      over: false, win: false, _greedStacks: 0,
+      over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0,
       bonds: [], mechCounts: {}, log: []
     };
     recalc(g);
@@ -1385,8 +1425,9 @@
     const d = g.depth;
     const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0047;   // 后期陡增：放大"会不会选装备"的差距
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
+    const rm = g.routeMod;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
@@ -1428,8 +1469,9 @@
     const d = g.depth;
     const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0047;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall;
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3);
+    const rm = g.routeMod;
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = 230;
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
@@ -1904,6 +1946,19 @@
     g.killsNeed = Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05));
     g.stageReady = false; g.paused = false;
     g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
+    // 路线效果（只作用于本层）
+    const route = g.nextRoute; g.nextRoute = null;
+    g.routeMod = null;
+    if (route === 'rest') {
+      g.killsNeed = 6;
+      g.player.hp = g.player.maxHp;
+    } else if (route === 'vault') {
+      g.killsNeed = Math.max(4, Math.round(g.killsNeed * 0.5));
+      g.choiceBonus = 1;
+    } else if (route === 'elite') {
+      g.killsNeed = Math.max(6, Math.round(g.killsNeed * 0.7));
+      g.routeMod = { hp: 1.5, atk: 1.35 };
+    }
     addLog(g, `深度 ${g.depth}`);
     openChoices(g);
   }

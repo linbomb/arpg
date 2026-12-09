@@ -223,6 +223,17 @@ function chooseByStrategy(g, mode) {
   let bi = -1, bs = -1e9;
   for (let i = 0; i < cs.length; i++) {
     const it = cs[i];
+    if (it.kind === 'reforge') {
+      // 重铸：把歪掉的机制掰回主流机制，价值高（等于定向补 build）
+      const sc = 24;
+      if (sc > bs) { bs = sc; bi = i; }
+      continue;
+    }
+    if (it.kind === 'route') {
+      const w = { elite: 14, vault: 17, rest: 19 }[it.route] || 10;
+      if (w > bs) { bs = w; bi = i; }
+      continue;
+    }
     if (it.kind === 'upg') {
       // 淬炼不占槽位、不破坏 build，等效收益按维度打分（机制强化对成型 build 更值钱）
       const w = { atk: 9, hp: 14, crit: 12, aspeed: 10, mechBoost: 15 }[it.key] || 10;

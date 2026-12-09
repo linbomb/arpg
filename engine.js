@@ -101,53 +101,63 @@
     split: {
       id: 'split', name: '分裂', tier: 1, icon: '⑂',
       desc: '攻击额外命中 2 个目标（60% 伤害）',
+      cost: { atk: -9 },   // 单体变弱
       up: { name: '分裂强化', desc: '分裂 +1 目标' }
     },
     chain: {
       id: 'chain', name: '弹射', tier: 1, icon: '⚡',
       desc: '命中后弹射到下一个敌人，最多 3 次',
+      cost: { atk: -6 },   // 首击变弱
       up: { name: '弹射强化', desc: '弹射 +2 次' }
     },
     pierce: {
       id: 'pierce', name: '穿透', tier: 1, icon: '➤',
       desc: '攻击贯穿范围内所有敌人',
+      cost: { range: -10 },// 射程缩短
       up: { name: '穿透强化', desc: '攻击范围 +15' }
     },
     lifesteal: {
       id: 'lifesteal', name: '吸血', tier: 1, icon: '♥',
       desc: '造成伤害的 6% 转为生命',
+      cost: { hp: -8 },  // 用血换续航
       up: { name: '嗜血', desc: '吸血 +4%' }
     },
     /* ---- tier 2：中等，有机制感 ---- */
     explode: {
       id: 'explode', name: '爆炸', tier: 2, icon: '✹',
       desc: '命中时在目标周围爆炸（50% 伤害）',
+      cost: { aspeed: -6 },// 出手变慢
       up: { name: '爆炸强化', desc: '爆炸范围 +40%，伤害 +20%' }
     },
     shield: {
       id: 'shield', name: '护盾', tier: 2, icon: '⛨',
       desc: '受击时获得 8 点护盾，上限 40',
+      cost: { aspeed: -7 },// 负重
       up: { name: '护盾强化', desc: '护盾上限 +50%' }
     },
     combo: {
       id: 'combo', name: '连击', tier: 2, icon: '✦',
       desc: '暴击累积连击点，满 5 点自动释放连斩',
+      cost: { speed: -6 }, // 需要站桩
       up: { name: '连击强化', desc: '连击上限 +3，连斩伤害 +30%' }
     },
     mine: {
       id: 'mine', name: '地雷', tier: 2, icon: '◉',
       desc: '攻击有 30% 概率在脚下埋雷，踩中爆炸',
+      cost: { range: -7 }, // 布置受限
       up: { name: '地雷强化', desc: '地雷伤害 +80%' }
     },
     /* ---- tier 3：稀有，改变玩法 ---- */
     summon: {
       id: 'summon', name: '召唤', tier: 3, icon: '☠',
       desc: '击杀时召唤一个帮手（存活 8 秒，自动攻击）',
+      cost: { atk: -8 },   // 本体变弱
       up: { name: '召唤强化', desc: '帮手伤害 +60%，存活 +4 秒' }
     },
     whirl: {
       id: 'whirl', name: '旋风', tier: 3, icon: '◎',
       desc: '攻击变为环绕自身一圈，命中所有接触的敌人',
+      cost: { crit: -6 },  // 无法精准打击
       up: { name: '旋风强化', desc: '旋风半径 +25%，伤害 +25%' }
     }
   };
@@ -370,7 +380,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.248,
+    enemyHpGrow: 0.238,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -773,7 +783,12 @@
     s += (m.summon || 0) * 16;
     s += (m.mine || 0) * 14;
     s += (m.duration || 0) * 8;
-    if (it.mech) { const mt = (MECHANICS[it.mech] || {}).tier || 1; s += 30 + mt * 12; }
+    if (it.mech) {
+      const mt = (MECHANICS[it.mech] || {}).tier || 1;
+      s += 30 + mt * 12;
+      const mc = (MECHANICS[it.mech] || {}).cost;
+      if (mc) { let pen = 0; for (const k in mc) pen += Math.abs(mc[k]); s -= pen * 1.1; }
+    }
     if (it.wmod) s += 18;
     if (it.unique) s += 22;
     if (it.setId) s += 8;
@@ -913,6 +928,23 @@
     for (const s of SLOTS) { const it = g.gear[s]; if (it && it.mech) _mechN++; }
     _mechN = Math.min(4, _mechN);
     atk *= _bt.tier > 0 ? (1 + _mechN * 0.42) : 0.45;
+    // 机制代价：每个机制自带负面修正，按件数叠加（堆同一机制要付双倍代价）
+    let mcAtk = 0, mcHp = 0, mcAsp = 0, mcRng = 0, mcSpd = 0, mcCrit = 0;
+    for (const s0 of SLOTS) {
+      const it0 = g.gear[s0];
+      if (!it0 || !it0.mech) continue;
+      const M0 = MECHANICS[it0.mech];
+      if (!M0 || !M0.cost) continue;
+      const c0 = M0.cost;
+      mcAtk += c0.atk || 0; mcHp += c0.hp || 0; mcAsp += c0.aspeed || 0;
+      mcRng += c0.range || 0; mcSpd += c0.speed || 0; mcCrit += c0.crit || 0;
+    }
+    if (mcAtk) atk *= 1 + mcAtk / 100;
+    if (mcHp) hp *= 1 + mcHp / 100;
+    if (mcAsp) aspeed += mcAsp;
+    if (mcSpd) speed *= 1 + mcSpd / 100;
+    if (mcCrit) crit += mcCrit;
+    g.mechCost = { atk: mcAtk, hp: mcHp, aspeed: mcAsp, range: mcRng, speed: mcSpd, crit: mcCrit };
     g.buildTier = _bt.tier;
     g.buildStyle = _bt.style;
     if ((_bt.tier || 0) > (g.maxTier || 0)) g.maxTier = _bt.tier;
@@ -957,6 +989,7 @@
     const W = WEAPONS[wpn] || WEAPONS.slash;
     // 武器决定基础射程，装备的"攻击范围"词条在其上叠加（此前被这一行覆盖，词条完全无效）
     p.range = W.range * (1 + (g.mods.range || 0) / 100);
+    if (mcRng) p.range *= 1 + mcRng / 100;
     p.atkInterval = Math.max(0.20, W.interval / (1 + aspeed / 100 + (g.mods.rate || 0) / 100));
     p.weaponMult = W.mult;
     // 收集武器专属辅助（只认与当前武器匹配的）

@@ -171,7 +171,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091555"></script>
+<script src="engine.js?v=202612091605"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1099,6 +1099,16 @@ function showChoice(){
     if(it.setName) tg.push(`<span style="color:#e0c060;border-color:#5a4a22">${it.setName}</span>`);
     if(it.uname) tg.push(`<span style="color:#ffd75c;border-color:#6a5a1a">${it.uname}</span>`);
     if(it.curse) tg.push(`<span style="color:#e07070;border-color:#5a2a2a">诅咒</span>`);
+    if(it.mech && DATA.MECHANICS[it.mech] && DATA.MECHANICS[it.mech].cost){
+      const c = DATA.MECHANICS[it.mech].cost, ps = [];
+      if(c.atk) ps.push(`攻击${c.atk}%`);
+      if(c.hp) ps.push(`生命${c.hp}%`);
+      if(c.aspeed) ps.push(`攻速${c.aspeed}%`);
+      if(c.range) ps.push(`射程${c.range}%`);
+      if(c.speed) ps.push(`移速${c.speed}%`);
+      if(c.crit) ps.push(`暴击${c.crit}`);
+      tg.push(`<span style="color:#e07070;border-color:#6a2a2a">代价 ${ps.join(' ')}</span>`);
+    }
     const modTxt = m => `${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}`;
     const main = (it.mods&&it.mods.length) ? modTxt(it.mods[0]) : (it.mech ? '机制装备' : '—');
     const afs = (it.mods||[]).slice(1,4).map(modTxt);

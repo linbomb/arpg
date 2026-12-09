@@ -172,7 +172,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091805"></script>
+<script src="engine.js?v=202612091820"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1225,6 +1225,17 @@ function showChoice(){
       `<div class="mechline">${wNow ? wNow.icon + wNow.name + ' · ' : ''}${mechLine || '尚无机制'}</div>`;
   }
   document.getElementById('ccards').innerHTML = g.choices.map((it, i) => {
+    if (it.kind === 'mut') {
+      return `<div class="cd" data-i="${i}" style="border-color:${it.color};box-shadow:0 0 14px ${it.color}55">
+      <div class="ch1"><span style="color:${it.color}">质变</span><span style="color:#8a8a96">每 5 层</span></div>
+      <div class="ic" style="color:${it.color}">${it.icon}</div>
+      <div class="nm" style="color:${it.color}">${it.name}</div>
+      <div class="mn">${it.desc}</div>
+      <div class="af">作用于你的「${it.mechName}」机制</div>
+      <div class="tg"><span style="color:${it.color};border-color:${it.color}">规则进化</span></div>
+      <div class="cmp" style="color:#7ee0a0">永久生效</div>
+    </div>`;
+    }
     if (it.kind === 'reforge') {
       return `<div class="cd" data-i="${i}" style="border-color:${it.color}">
       <div class="ch1"><span>重铸</span><span style="color:${it.color}">定向</span></div>
@@ -1646,6 +1657,15 @@ function renderChar(){
   h += `<div class="grp"><div class="gt">觉醒</div><div class="chips">`;
   if (g.awake) h += `<span class="chip" style="color:#ffd75c;border:1px solid #8a6a2a">★ ${DATA.AWAKEN[g.awake].name}</span>`;
   else h += `<span class="chip">无（同一机制满 4 件）</span>`;
+  h += `</div></div>`;
+
+  // 质变
+  h += `<div class="grp"><div class="gt">质变</div><div class="chips">`;
+  if (!g.mut || !g.mut.size) h += `<span class="chip">无（每 5 层一次）</span>`;
+  else for (const k in DATA.MUTATIONS) if (g.mut.has(k)) {
+    const M = DATA.MUTATIONS[k];
+    h += `<span class="chip" style="color:${M.color};border:1px solid ${M.color}">${M.icon} ${M.name}</span>`;
+  }
   h += `</div></div>`;
 
   // 资源

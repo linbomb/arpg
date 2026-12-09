@@ -245,6 +245,12 @@ function chooseByStrategy(g, mode) {
   let bi = -1, bs = -1e9;
   for (let i = 0; i < cs.length; i++) {
     const it = cs[i];
+    if (it.kind === 'mut') {
+      // 质变：规则级强化，等效价值高于普通淬炼
+      const sc = 30;
+      if (sc > bs) { bs = sc; bi = i; }
+      continue;
+    }
     if (it.kind === 'reforge') {
       // 重铸：把歪掉的机制掰回主流机制，价值高（等于定向补 build）
       const sc = 24;

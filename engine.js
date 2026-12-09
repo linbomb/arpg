@@ -217,6 +217,15 @@
   const SUFFIX = ['之刃', '之牙', '之怒', '之守护', '之心', '之魂', '之噬', '之歌', '之誓', '之痕'];
 
   /* ---- 联动：两种机制各至少 1 件 ---- */
+  /* 质变：每 5 层给一次「机制进化」，是规则级改变，不是数值加成 */
+  const MUTATIONS = {
+    split:   { name: '万箭',   icon: '✳', color: '#9adcff', desc: '分裂的弹片会再分裂一次（扇形扩散）' },
+    chain:   { name: '无限链', icon: '⚡', color: '#8fd0ff', desc: '弹射 +4 次，且弹射伤害不再衰减' },
+    explode: { name: '核爆',   icon: '✸', color: '#ff9a4d', desc: '爆炸半径 +80%，伤害提升到 70%' },
+    mine:    { name: '雷区',   icon: '◉', color: '#ff8040', desc: '地雷引爆会连锁引爆附近所有地雷' },
+    shield:  { name: '荆棘',   icon: '⛨', color: '#7ee0a0', desc: '护盾破碎时对周围造成最大生命 40% 伤害' }
+  };
+
   const SYNERGY = [
     { id: 'bloodShield', a: 'lifesteal', b: 'shield',    name: '血盾',     desc: '满血时吸血转为护盾' },
     { id: 'shieldBomb',  a: 'shield',    b: 'explode',   name: '盾爆',     desc: '护盾被打破时炸开一圈' },
@@ -387,7 +396,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.145,
+    enemyHpGrow: 0.155,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -432,8 +441,13 @@
       const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target)
         .sort((a, b) => dist(a, g.player) - dist(b, g.player));
       const n = (g.awake === 'split' ? 4 : 2) + (ctx.bonus || 0) + (g.up.master === 'bomber' ? 3 : 0);
+      const mutSplit = g.mut && g.mut.has('split') && !ctx.mutLv;
       for (let i = 0; i < n && i < others.length; i++) {
         dealDamage(g, others[i], ctx.dmg * 0.72 * ctx.power);
+        // 质变·万箭：弹片再分裂一次
+        if (mutSplit && others[i] && others[i].hp > 0) {
+          EXEC.split(g, { target: others[i], dmg: ctx.dmg * 0.55, power: ctx.power * 0.8, bonus: 0, mutLv: 1 });
+        }
         // 连锁爆破
         if (g.syn.has('splitBlast') && others[i] && others[i].hp > 0) {
           EXEC.explode(g, { target: others[i], dmg: ctx.dmg * 0.5, power: ctx.power * 0.6, bonus: 0 });
@@ -442,9 +456,10 @@
     },
     chain(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      const jumps = 3 + (ctx.bonus || 0) + (g.up.master === 'ranger' ? 3 : 0);
+      const mutChain = g.mut && g.mut.has('chain');
+      const jumps = 3 + (ctx.bonus || 0) + (g.up.master === 'ranger' ? 3 : 0) + (mutChain ? 4 : 0);
       const awake = g.awake === 'chain';
-      let cur = ctx.target, dmg = ctx.dmg * 0.86;
+      let cur = ctx.target, dmg = ctx.dmg * (mutChain ? 1 : 0.86);
       const hit = new Set([cur]);
       for (let i = 0; i < jumps; i++) {
         let next = null, nd = 1e9;
@@ -512,10 +527,11 @@
     },
     explode(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      const R = 74 * (1 + (ctx.bonus || 0)) * (g.awake === 'explode' ? 1.5 : 1) * (g.up.master === 'bomber' ? 1.6 : 1);
+      const mutExp = g.mut && g.mut.has('explode');
+      const R = 74 * (1 + (ctx.bonus || 0)) * (g.awake === 'explode' ? 1.5 : 1) * (g.up.master === 'bomber' ? 1.6 : 1) * (mutExp ? 1.8 : 1);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === ctx.target) continue;
-        if (dist(e, ctx.target) <= R) dealDamage(g, e, ctx.dmg * 0.5 * ctx.power);
+        if (dist(e, ctx.target) <= R) dealDamage(g, e, ctx.dmg * (mutExp ? 0.7 : 0.5) * ctx.power);
       }
       pushFx(g, { t: 'ring', x: ctx.target.x, y: ctx.target.y, color: '#ffa040', life: 0.3, max: 0.3, r: R });
     },
@@ -765,12 +781,31 @@
       }
       out.push(it);
     }
+    // 质变：每 5 层，把第一张卡换成「已有机制的进化」
+    if (mode !== 'start' && g.depth % 5 === 0 && g.mut && out.length) {
+      const owned = Object.keys(g.mechCounts || {})
+        .filter(k => (g.mechCounts[k] || 0) > 0 && MUTATIONS[k] && !g.mut.has(k));
+      if (owned.length) {
+        const k = owned[Math.floor(g.rng() * owned.length)];
+        const M = MUTATIONS[k];
+        out[0] = { kind: 'mut', key: k, name: M.name, icon: M.icon, color: M.color,
+                   desc: M.desc, mechName: (MECHANICS[k] || {}).name || k };
+      }
+    }
     return out;
   }
   function chooseItem(g, idx) {
     if (!g.choices) return false;
     const it = g.choices[idx];
     if (!it) return false;
+    if (it.kind === 'mut') {
+      if (!g.mut) g.mut = new Set();
+      g.mut.add(it.key);
+      g.choices = null; g.choosing = false; g.paused = false;
+      recalc(g);
+      addLog(g, `质变 · ${it.name}`);
+      return true;
+    }
     if (it.kind === 'reforge') {
       const tgt = g.gear[it.slot];
       if (!tgt) return false;
@@ -1432,7 +1467,7 @@
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
       choices: null, choosing: false,
-      over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0,
+      over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0, mut: new Set(),
       bonds: [], mechCounts: {}, log: []
     };
     recalc(g);
@@ -1794,6 +1829,17 @@
           }
           pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: mR });
           g.mines.splice(i, 1);
+          // 质变·雷区：连锁引爆附近地雷（一次性结算，不递归）
+          if (g.mut && g.mut.has('mine')) {
+            for (let mj = g.mines.length - 1; mj >= 0; mj--) {
+              const m2 = g.mines[mj];
+              if (!m2 || dist(m2, m) > 110) continue;
+              const mR2 = g.syn.has('mineBlast') ? 111 : 60;
+              for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) < mR2) dealDamage(g, e3, m2.dmg);
+              pushFx(g, { t: 'ring', x: m2.x, y: m2.y, color: '#ffa060', life: 0.3, max: 0.3, r: mR2 });
+              g.mines.splice(mj, 1);
+            }
+          }
           // 地雷觉醒：连锁引爆附近地雷
           if (g.awake === 'mine') {
             for (let mi = g.mines.length - 1; mi >= 0; mi--) {
@@ -1946,6 +1992,13 @@
       const absorb = Math.min(r.shield, dmg);
       r.shield -= absorb; dmg -= absorb;
       pushFx(g, { t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + absorb, color: '#8ab4ff', life: 0.7, max: 0.7 });
+      // 质变·荆棘：护盾破碎时对周围造成最大生命 40% 伤害
+      if (r.shield <= 0 && absorb > 0 && g.mut && g.mut.has('shield')) {
+        const thorn = Math.round(p.maxHp * 0.4);
+        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 105) dealDamage(g, e, thorn);
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#7ee0a0', life: 0.4, max: 0.4, r: 105 });
+        pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '荆棘!', color: '#7ee0a0', life: 1, max: 1 });
+      }
       // 盾爆：护盾被打破时炸一圈
       if (r.shield <= 0 && g.syn && g.syn.has('shieldBomb')) {
         const bombMult = g.up.master === 'guardian' ? 7.5 : 3;
@@ -2023,7 +2076,7 @@
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
-    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip,
+    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS,
     SLOTS
   };
 });

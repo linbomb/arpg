@@ -235,10 +235,32 @@
   const RARITY_TIER_BOOST = [0, 0.04, 0.10, 0.18];
 
   const BASES = [
-    { slot: 'weapon', name: '短剑', stat: 'atk',     v: 8,  icon: '🗡' },
-    { slot: 'weapon', name: '战斧', stat: 'atk',     v: 12, icon: '🪓' },
-    { slot: 'weapon', name: '匕首', stat: 'atk',     v: 7,  icon: '🔪' },
-    { slot: 'weapon', name: '长枪', stat: 'atk',     v: 10, icon: '⚔' },
+    // 武器 25 种：img 对应素材表 w01~w25，fx 决定攻击动作与技能组
+    { slot: 'weapon', name: '生锈短剑', stat: 'atk', v: 6, icon: '🗡', img: 'w01', fx: 'thrust' },
+    { slot: 'weapon', name: '骑士长剑', stat: 'atk', v: 8, icon: '🗡', img: 'w02', fx: 'thrust' },
+    { slot: 'weapon', name: '巨剑', stat: 'atk', v: 12, icon: '⚔', img: 'w03', fx: 'heavy' },
+    { slot: 'weapon', name: '淬毒匕首', stat: 'atk', v: 6, icon: '🔪', img: 'w04', fx: 'twin' },
+    { slot: 'weapon', name: '月牙弯刀', stat: 'atk', v: 9, icon: '🔪', img: 'w05', fx: 'twin' },
+    { slot: 'weapon', name: '单手战斧', stat: 'atk', v: 10, icon: '🪓', img: 'w06', fx: 'heavy' },
+    { slot: 'weapon', name: '双刃巨斧', stat: 'atk', v: 13, icon: '🪓', img: 'w07', fx: 'heavy' },
+    { slot: 'weapon', name: '长柄战矛', stat: 'atk', v: 9, icon: '⚔', img: 'w08', fx: 'pierce' },
+    { slot: 'weapon', name: '三叉戟', stat: 'atk', v: 10, icon: '🔱', img: 'w09', fx: 'pierce' },
+    { slot: 'weapon', name: '重装战锤', stat: 'atk', v: 12, icon: '🔨', img: 'w10', fx: 'heavy' },
+    { slot: 'weapon', name: '钉头锤', stat: 'atk', v: 11, icon: '🔨', img: 'w11', fx: 'heavy' },
+    { slot: 'weapon', name: '木制法杖', stat: 'atk', v: 8, icon: '🪄', img: 'w12', fx: 'thrust' },
+    { slot: 'weapon', name: '骨质短杖', stat: 'atk', v: 7, icon: '🦴', img: 'w13', fx: 'thrust' },
+    { slot: 'weapon', name: '长弓', stat: 'atk', v: 8, icon: '🏹', img: 'w14', fx: 'pierce' },
+    { slot: 'weapon', name: '十字弩', stat: 'atk', v: 9, icon: '🏹', img: 'w15', fx: 'pierce' },
+    { slot: 'weapon', name: '燧发火枪', stat: 'atk', v: 11, icon: '🔫', img: 'w16', fx: 'pierce' },
+    { slot: 'weapon', name: '投掷飞刀', stat: 'atk', v: 7, icon: '🔪', img: 'w17', fx: 'twin' },
+    { slot: 'weapon', name: '锁链鞭', stat: 'atk', v: 9, icon: '⛓', img: 'w18', fx: 'twin' },
+    { slot: 'weapon', name: '金属拳套', stat: 'atk', v: 8, icon: '🥊', img: 'w19', fx: 'heavy' },
+    { slot: 'weapon', name: '死神镰刀', stat: 'atk', v: 12, icon: '🌙', img: 'w20', fx: 'heavy' },
+    { slot: 'weapon', name: '双持短刀', stat: 'atk', v: 8, icon: '🗡', img: 'w21', fx: 'twin' },
+    { slot: 'weapon', name: '符文长剑', stat: 'atk', v: 11, icon: '⚔', img: 'w22', fx: 'thrust' },
+    { slot: 'weapon', name: '水晶法杖', stat: 'atk', v: 10, icon: '🔮', img: 'w23', fx: 'thrust' },
+    { slot: 'weapon', name: '骷髅战锤', stat: 'atk', v: 12, icon: '💀', img: 'w24', fx: 'heavy' },
+    { slot: 'weapon', name: '龙牙巨剑', stat: 'atk', v: 14, icon: '⚔', img: 'w25', fx: 'heavy' },
     { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30, icon: '🧥' },
     { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42, icon: '🛡' },
     { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26, icon: '👘' },
@@ -333,6 +355,11 @@
       { id: 'sweep2', name: '回马枪', cd: 6.5, w: 1, len: 150, width: 40, mult: 0.8 }
     ]
   };
+  // 25 种武器按 fx 复用四套基础技能组
+  const FX_SKILL = { thrust: '短剑', heavy: '战斧', twin: '匕首', pierce: '长枪' };
+  for (const b of BASES) {
+    if (b.slot === 'weapon' && b.fx && !WEAPON_SKILL[b.name]) WEAPON_SKILL[b.name] = WEAPON_SKILL[FX_SKILL[b.fx]];
+  }
   const WEAPON_DEFAULT = '短剑';
   function weaponSkills(g) {
     const w = g.gear && g.gear.weapon;
@@ -611,7 +638,7 @@
 
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || base.name);
     return {
-      slot: base.slot, base: base.name, icon: base.icon, rarity: ri,
+      slot: base.slot, base: base.name, icon: base.icon, img: base.img || null, fx: base.fx || null, rarity: ri,
       name: fullName, rname: R.name, color: R.color,
       power: 1 + ri * 0.04,   // 装备无数值属性，机制强度随品质微增
       mech, trigger, weapon, wmod, mods,
@@ -1087,6 +1114,8 @@
     }
   }
 
+  const KCOL = { '#d4703a': 'swarm', '#6a7a4a': 'zombie', '#7a4a6a': 'bat', '#6a5a4a': 'golem', '#4a6a7a': 'ghost' };
+
   function killEnemy(g, e) {
     if (e.dead) return;
     e.dead = true;
@@ -1095,9 +1124,12 @@
     for (let i = 0; i < 8; i++) {
       const a = g.rng() * 6.283, sp = 60 + g.rng() * 190;
       pushFx(g, { t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5 });
+        color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5, rot: g.rng() * 6.283 });
     }
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
+    // 尸体：短暂翻倒淡出（渲染层按 color 映射贴图）
+    pushFx(g, { t: 'corpse', x: e.x, y: e.y, kind: e.boss ? 'boss' : (KCOL[e.color] || 'swarm'),
+      flip: Math.cos(e._fa || 0) < 0 ? -1 : 1, size: e.r * (e.boss ? 3.0 : 2.9), life: 0.55, max: 0.55 });
     pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     const i = g.enemies.indexOf(e);
     if (i >= 0) g.enemies.splice(i, 1);
@@ -1202,7 +1234,7 @@
       seed: seed >>> 0, rng: mulberry32(seed >>> 0),
       time: 0, depth: 1, kills: 0, killsNeed: TUNE.killsPerStage,
       level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
-      gear: { weapon: { slot: 'weapon', base: '短剑', icon: '🗡', rarity: 0, name: '新手短剑', rname: '普通', color: '#9a9aa6', mech: null, trigger: 'onHit', form: null, weapon: 'slash', unique: null, uname: null, setId: null, setName: null, curse: null, power: 1, main: { stat: 'atk', v: 6 }, affixes: [] }, armor: null, ring: null, boots: null },
+      gear: { weapon: { slot: 'weapon', base: '生锈短剑', icon: '🗡', img: 'w01', fx: 'thrust', rarity: 0, name: '新手短剑', rname: '普通', color: '#9a9aa6', mech: null, trigger: 'onHit', form: null, weapon: 'slash', unique: null, uname: null, setId: null, setName: null, curse: null, power: 1, main: { stat: 'atk', v: 6 }, affixes: [] }, armor: null, ring: null, boots: null },
       pool: { weapon: [], armor: [], ring: [], boots: [] },
       up: { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, comboMax: 0, shieldBonus: 0, mechBonus: {}, atkMult: 1, hpMult: 1, master: null, sweep: false, whirl: false },
       player: {

@@ -163,7 +163,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090732"></script>
+<script src="engine.js?v=202612090915"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -794,6 +794,7 @@ function showChoice(){
     const wpn = it.weapon ? DATA.WEAPONS[it.weapon] : null;
     const tg = [];
     if(wpn) tg.push(`<span style="color:#ffb050;border-color:#7a4a1a">${wpn.icon} ${wpn.name}</span>`);
+    if(it.wmod && DATA.WEAPON_MODS[it.wmod]) { const wm = DATA.WEAPON_MODS[it.wmod]; tg.push(`<span style="color:#5ce08a;border-color:#1e5a3a">${wm.icon} ${wm.name}</span>`); }
     if(mech) tg.push(`<span>${mech.icon} ${mech.name}</span>`);
     if(it.setName) tg.push(`<span style="color:#e0c060;border-color:#5a4a22">${it.setName}</span>`);
     if(it.uname) tg.push(`<span style="color:#ffd75c;border-color:#6a5a1a">${it.uname}</span>`);

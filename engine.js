@@ -57,13 +57,29 @@
   /* ---- 武器流派：决定攻击形态（核心玩法）---- */
   const WEAPONS = {
     slash:     { id:'slash',     name:'斩击', icon:'🗡', range:86,  interval:0.52, mult:1.00, desc:'近身扇形连斩，快而稳' },
-    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:100, interval:0.44, mult:0.82, desc:'360° 旋斩，贴脸清场' },
-    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:250, interval:1.32, mult:3.30, desc:'天降陨石，大范围重击' },
-    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:230, interval:1.15, mult:0.85, desc:'万剑落下，多段覆盖' },
+    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:100, interval:0.44, mult:0.96, desc:'360° 旋斩，贴脸清场' },
+    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:250, interval:1.28, mult:4.60, desc:'天降陨石，大范围重击' },
+    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:230, interval:0.96, mult:1.05, desc:'万剑落下，多段覆盖' },
     dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:300, interval:0.68, mult:0.82, desc:'直线飞刀，穿透成排' },
-    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:230, interval:0.92, mult:1.55, desc:'链式闪电，跳 3 目标' }
+    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:230, interval:0.60, mult:2.70, desc:'链式闪电，跳 3 目标' }
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
+
+  /* ---- 武器专属辅助：只对特定武器生效，把弱流派拉起来 ---- */
+  const WEAPON_MODS = {
+    meteorExtra:      { id:'meteorExtra',      name:'陨石分裂', weapon:'meteor',    icon:'☄', desc:'陨石同时砸向 2 个位置' },
+    meteorStun:       { id:'meteorStun',       name:'陨石冲击', weapon:'meteor',    icon:'💥', desc:'陨石命中眩晕 0.7 秒' },
+    meteorAsh:        { id:'meteorAsh',        name:'陨石余烬', weapon:'meteor',    icon:'🔥', desc:'落点留下 3 秒火海' },
+    lightningJump:    { id:'lightningJump',    name:'雷电导引', weapon:'lightning', icon:'⚡', desc:'链式跳跃 +2 次' },
+    lightningNoDecay: { id:'lightningNoDecay', name:'雷电过载', weapon:'lightning', icon:'⚡', desc:'链式伤害不再衰减' },
+    whirlWide:        { id:'whirlWide',        name:'旋风扩展', weapon:'whirl',     icon:'🌀', desc:'旋风半径 +45%' },
+    whirlBleed:       { id:'whirlBleed',       name:'旋风撕裂', weapon:'whirl',     icon:'🩸', desc:'命中叠加流血' }
+  };
+  const WM_BY_WEAPON = {};
+  for (const k in WEAPON_MODS) {
+    const m = WEAPON_MODS[k];
+    (WM_BY_WEAPON[m.weapon] = WM_BY_WEAPON[m.weapon] || []).push(k);
+  }
 
   const MECHANICS = {
     /* ---- tier 1：常见，纯输出/续航 ---- */
@@ -530,6 +546,18 @@
     // 武器槽：决定攻击形态（武器流派）
     let weapon = null;
     if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
+    // 武器专属辅助：稀有以上 35%，优先给玩家当前武器（把弱流派拉起来）
+    let wmod = null;
+    if (ri >= 1 && rng() < 0.35) {
+      const curW = g && g.gear && g.gear.weapon && g.gear.weapon.weapon;
+      let cands = null;
+      if (curW && WM_BY_WEAPON[curW] && rng() < 0.75) cands = WM_BY_WEAPON[curW];
+      else {
+        const all = Object.keys(WEAPON_MODS);
+        cands = all;
+      }
+      if (cands && cands.length) wmod = cands[Math.floor(rng() * cands.length)];
+    }
     const trigKeys = Object.keys(TRIGGERS);
     const tw = trigKeys.reduce((a, k) => a + TRIGGERS[k].w, 0);
     let tr = rng() * tw, trigger = 'onHit';
@@ -581,7 +609,7 @@
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || (pfx + base.name + sfx));
     return {
       slot: base.slot, base: base.name, icon: base.icon, rarity: ri, name: fullName, rname: R.name, color: R.color,
-      mech, trigger, form, weapon, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
+      mech, trigger, form, weapon, wmod, unique: unique ? unique.id : null, uname: unique ? unique.name : null,
       setId, setName, curse,
       power: (1 + R.mechBonus) * (1 + (depth - 1) * 0.13),
       main: { stat: base.stat, v: Math.round(base.v * (1 + ri * 0.3) * scale * (setId ? 1.55 : 1) * (curse ? 1.18 : 1)) },
@@ -835,6 +863,14 @@
     p.range = W.range;
     p.atkInterval = Math.max(0.22, W.interval / (1 + aspeed / 100));
     p.weaponMult = W.mult;
+    // 收集武器专属辅助（只认与当前武器匹配的）
+    g.wmods = new Set();
+    for (const s2 of SLOTS) {
+      const it2 = g.gear[s2];
+      if (!it2 || !it2.wmod) continue;
+      const wm = WEAPON_MODS[it2.wmod];
+      if (wm && wm.weapon === wpn) g.wmods.add(it2.wmod);
+    }
     // 攻击形态完全由装备决定（横扫/回旋斩）
     g.up.sweep = false; g.up.whirl = false;
     for (const s2 of SLOTS) {
@@ -1328,18 +1364,34 @@
     if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
       p.atkCd = p.atkInterval;
       const isCrit = g.rng() * 100 < p.crit;
-      let dmg = p.atk * (isCrit ? p.critdmg / 100 : 1);
+      let dmg = p.atk * (p.weaponMult || 1) * (isCrit ? p.critdmg / 100 : 1);
       p.atkAnim = 0.13;
       // ---- 武器流派：决定攻击形态 ----
       const W = g.weapon || 'slash';
       const targets = [];
       if (W === 'whirl') {
-        for (const e of g.enemies) if (e && e.hp > 0 && dist(e, p) <= p.range + e.r * 0.5) targets.push({ e, mult: 1 });
-        pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: p.range, life: 0.24, max: 0.24 });
+        const wR = p.range * ((g.wmods && g.wmods.has('whirlWide')) ? 1.45 : 1);
+        for (const e of g.enemies) if (e && e.hp > 0 && dist(e, p) <= wR + e.r * 0.5) {
+          targets.push({ e, mult: 1 });
+          if (g.wmods && g.wmods.has('whirlBleed')) { e.poisonT = Math.max(e.poisonT || 0, 2.5); e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.18); e.poisonTick = 0.5; }
+        }
+        pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: wR, life: 0.24, max: 0.24 });
       } else if (W === 'meteor') {
-        const cx = near.x, cy = near.y;
-        for (const e of g.enemies) if (e && e.hp > 0 && Math.hypot(e.x - cx, e.y - cy) <= 80) targets.push({ e, mult: 1 });
-        pushFx(g, { t: 'meteor', x: cx, y: cy, r: 80, life: 0.38, max: 0.38, big: isCrit });
+        const spots = [{ x: near.x, y: near.y }];
+        if (g.wmods && g.wmods.has('meteorExtra')) {
+          spots.push({ x: near.x + (g.rng() - 0.5) * 170, y: near.y + (g.rng() - 0.5) * 170 });
+        }
+        for (const sp of spots) {
+          pushFx(g, { t: 'meteor', x: sp.x, y: sp.y, r: 80, life: 0.38, max: 0.38, big: isCrit });
+          for (const e of g.enemies) {
+            if (!e || e.hp <= 0) continue;
+            if (Math.hypot(e.x - sp.x, e.y - sp.y) <= 82) {
+              targets.push({ e, mult: 1 });
+              if (g.wmods && g.wmods.has('meteorStun')) e.stun = Math.max(e.stun || 0, 0.7);
+              if (g.wmods && g.wmods.has('meteorAsh')) { e.poisonT = Math.max(e.poisonT || 0, 3); e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.22); e.poisonTick = 0.5; }
+            }
+          }
+        }
       } else if (W === 'swordRain') {
         for (let k = 0; k < 3; k++) {
           const ox = near.x + (g.rng() - 0.5) * 120, oy = near.y + (g.rng() - 0.5) * 120;
@@ -1357,11 +1409,13 @@
         }
         pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: p.face, dist: p.range, life: 0.2, max: 0.2 });
       } else if (W === 'lightning') {
+        const maxJump = 4 + ((g.wmods && g.wmods.has('lightningJump')) ? 2 : 0);
+        const decay = (g.wmods && g.wmods.has('lightningNoDecay')) ? 1 : 0.88;
         let cur = near, hit = new Set();
-        for (let k = 0; k < 3 && cur; k++) {
+        for (let k = 0; k < maxJump && cur; k++) {
           if (hit.has(cur)) break;
           hit.add(cur);
-          targets.push({ e: cur, mult: k === 0 ? 1 : 0.88 });
+          targets.push({ e: cur, mult: k === 0 ? 1 : decay });
           let best = null, bd = 230;
           for (const e of g.enemies) {
             if (!e || e.hp <= 0 || hit.has(e)) continue;
@@ -1407,6 +1461,10 @@
           pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 4, txt: '毒', color: '#7dff9b', life: 0.5, max: 0.5 });
         }
         if (e.hp <= 0) continue;
+      }
+      if (e.stun > 0) {
+        e.stun = Math.max(0, e.stun - dt);
+        if (e.stun > 0) continue;
       }
       if (e.kx || e.ky) {
         e.x += e.kx; e.y += e.ky;
@@ -1677,7 +1735,7 @@
      导出
      ============================================================ */
   return {
-    DATA: { RARITY, TRIGGERS, WEAPONS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
+    DATA: { RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,

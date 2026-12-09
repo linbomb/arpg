@@ -361,24 +361,24 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 2.2, w: 3, dist: 26 },
-      { id: 'flurry', name: '连斩',   cd: 3.8, w: 2, mult: 0.9 },
-      { id: 'blink',  name: '后跃',   cd: 7.5, w: 1, dist: 46 }
+      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 26 },
+      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1 },
+      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 46 }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 2.6, w: 3, radius: 48, mult: 0.42, knock: 9 },
-      { id: 'whirlwind', name: '旋风斩', cd: 5.2, w: 2, mult: 0.75, knock: 12 },
-      { id: 'cleave',    name: '重劈',   cd: 4.4, w: 2, mult: 1.6 }
+      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 48, mult: 0.42, knock: 9 },
+      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12 },
+      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9 }
     ],
     '匕首': [
-      { id: 'backstab', name: '背刺', cd: 3.0, w: 3, mult: 0.9 },
-      { id: 'poison',   name: '毒刃', cd: 5.5, w: 2, mult: 0.35, dur: 4 },
-      { id: 'storm',    name: '千刃', cd: 7.5, w: 1, mult: 0.35, hits: 3, radius: 70 }
+      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1 },
+      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4 },
+      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 70 }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 2.4, w: 3, len: 175, width: 36, mult: 0.65 },
-      { id: 'charge', name: '突刺',   cd: 5.0, w: 2, dist: 60, width: 44, mult: 1.3 },
-      { id: 'sweep2', name: '回马枪', cd: 6.5, w: 1, len: 150, width: 40, mult: 0.8 }
+      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 175, width: 36, mult: 0.65 },
+      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 60, width: 44, mult: 1.3 },
+      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 150, width: 40, mult: 0.8 }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -389,7 +389,8 @@
   const WEAPON_DEFAULT = '短剑';
   function weaponSkills(g) {
     const w = g.gear && g.gear.weapon;
-    return WEAPON_SKILL[(w && w.base) || WEAPON_DEFAULT] || WEAPON_SKILL[WEAPON_DEFAULT];
+    const key = (w && (FX_SKILL[w.fx] || w.base)) || WEAPON_DEFAULT;
+    return WEAPON_SKILL[key] || WEAPON_SKILL[WEAPON_DEFAULT];
   }
 
   const TUNE = {
@@ -1222,12 +1223,16 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    // 技能名飘字：让玩家明确看到「技能放出来了」，而不是以为只有普攻
+    pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: sk.name, color: '#cfe8ff', life: 0.65, max: 0.65, big: true });
 
     if (sk.id === 'dash') {
       // 短剑·突进：朝目标方向冲一段
+      const ox = p.x, oy = p.y;
       p.x += Math.cos(p.face) * sk.dist;
       p.y += Math.sin(p.face) * sk.dist;
-      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.2, max: 0.2, r: 20 });
+      pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.24, max: 0.24 });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.26, max: 0.26, r: 30 });
     } else if (sk.id === 'flurry') {
       // 短剑·连斩：对主目标追加一击，左右各补一道刀光
       if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
@@ -1237,9 +1242,11 @@
     } else if (sk.id === 'blink') {
       // 短剑·后跃：向远离目标方向闪身，脱离包围
       const a = Math.atan2(near.y - p.y, near.x - p.x);
+      const ox2 = p.x, oy2 = p.y;
       p.x -= Math.cos(a) * sk.dist;
       p.y -= Math.sin(a) * sk.dist;
-      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9adcff', life: 0.26, max: 0.26, r: 26 });
+      pushFx(g, { t: 'line', x: ox2, y: oy2, x2: p.x, y2: p.y, color: '#9adcff', life: 0.28, max: 0.28 });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9adcff', life: 0.32, max: 0.32, r: 34 });
     } else if (sk.id === 'quake') {
       // 战斧·震地：主目标周围一圈溅射并击退
       for (const e of g.enemies.slice()) {
@@ -2076,7 +2083,7 @@
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
-    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS,
+    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL,
     SLOTS
   };
 });

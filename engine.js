@@ -97,12 +97,12 @@
   /* ---- 机制修饰符：装备只改行为，不改数值 ---- */
   // 词缀池按槽位区分：武器偏攻击形态、护甲偏场地/召唤、饰品偏强化、鞋子偏机动
   const MODS = {
-    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'], desc:'每次攻击额外发射 1 个投射物，等于输出翻倍（最强词条）' },
-    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0, slots:['weapon','boots'], desc:'攻击距离与命中半径按百分比扩大，站得远、打得广' },
+    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:1, w:1.1, grow:0, slots:['weapon','ring'], desc:'每次攻击额外发射 1 个投射物，等于输出翻倍（最强词条，不随深度膨胀）' },
+    range:       { name:'攻击范围', icon:'◎', unit:'%', min:8, max:18, w:1.0, grow:0.02, slots:['weapon','boots'], desc:'攻击距离与命中半径按百分比扩大，站得远、打得广' },
     split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'], desc:'每次攻击额外命中 1 个附近目标（60% 伤害）' },
     chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'], desc:'攻击在敌人之间多弹射 1 次，每跳伤害递减 12%' },
     pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'], desc:'沿攻击方向多穿透 1 个敌人（70% 伤害），直线清场' },
-    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0, slots:['weapon','armor'], desc:'所有范围类效果（爆炸/旋风/分裂扩散）半径扩大' },
+    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:14, max:32, w:1.0, grow:0.03, slots:['weapon','armor'], desc:'所有范围类效果（爆炸/旋风/分裂扩散）半径扩大' },
     rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0, slots:['weapon','ring','boots'], desc:'攻击间隔缩短，出手更快' },
     summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6, slots:['armor','ring'], desc:'多召唤 1 个仆从，自动攻击附近敌人' },
     mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8, slots:['armor','boots'], desc:'每次布雷多放 1 颗地雷，踩中范围爆炸' },
@@ -675,7 +675,8 @@
       avail.splice(avail.indexOf(pick), 1);
       const M = MODS[pick];
       // 词条数值随深度成长：越深越强，让后期换装仍有明显提升（决策点持续有价值）
-      const dScale = 1 + Math.max(0, (depth || 1) - 1) * 0.055;
+      const growRate = (M.grow != null ? M.grow : 0.055);
+      const dScale = 1 + Math.max(0, (depth || 1) - 1) * growRate;
       const v = Math.max(1, Math.round((M.min + Math.floor(rng() * (M.max - M.min + 1))) * dScale));
       mods.push({ k: pick, v });
     }
@@ -1153,7 +1154,7 @@
     g.weapon = wpn;
     const W = WEAPONS[wpn] || WEAPONS.slash;
     // 武器决定基础射程，装备的"攻击范围"词条在其上叠加（此前被这一行覆盖，词条完全无效）
-    p.range = W.range * (1 + (g.mods.range || 0) / 100);
+    p.range = Math.min(W.range * 2.1, W.range * (1 + (g.mods.range || 0) / 100));   // 射程封顶 210%，防止后期全屏
     if (mcRng) p.range *= 1 + mcRng / 100;
     p.atkInterval = Math.max(0.20, W.interval / (1 + aspeed / 100 + (g.mods.rate || 0) / 100));
     p.weaponMult = W.mult;

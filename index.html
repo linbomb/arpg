@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612100715"></script>
+<script src="engine.js?v=202612100725"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1019,13 +1019,13 @@ function drawBgLayer(vw, vh){
   for(let y=y0*G; y<=y1*G; y+=G){ c.moveTo(x0*G, y); c.lineTo(x1*G, y); }
   c.stroke();
   for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
-    const hh = hash2(gx, gy); if(hh < 0.44) continue;
+    const hh = hash2(gx, gy); if(hh < 0.58) continue;
     const px = gx*G + hash2(gx+71, gy+13)*G, py = gy*G + hash2(gx+29, gy+97)*G;
     const tt = hash2(gx+5, gy+7);
     if(tt < 0.30){
-      const rr = 4 + hash2(gx+3, gy+11)*6;
-      c.fillStyle = '#1b1b22'; c.beginPath(); c.ellipse(px, py, rr, rr*0.78, hash2(gx,gy)*3, 0, 6.283); c.fill();
-      c.fillStyle = '#25252d'; c.beginPath(); c.ellipse(px-rr*0.2, py-rr*0.25, rr*0.5, rr*0.34, 0, 0, 6.283); c.fill();
+      const rr = 3 + hash2(gx+3, gy+11)*4.5;
+      c.fillStyle = '#111117'; c.beginPath(); c.ellipse(px, py, rr, rr*0.72, hash2(gx,gy)*3, 0, 6.283); c.fill();
+      c.fillStyle = '#17171d'; c.beginPath(); c.ellipse(px-rr*0.2, py-rr*0.25, rr*0.45, rr*0.3, 0, 0, 6.283); c.fill();
     } else if(tt < 0.62){
       c.strokeStyle = '#1a291d'; c.lineWidth = 1.6;
       for(let k=0;k<4;k++){ const a = -1.2 + k*0.35 + hash2(gx+k,gy)*0.4;
@@ -1102,7 +1102,7 @@ function draw(){
     for (const e of g.enemies) {
       if (e.x < eL || e.x > eR || e.y < eT || e.y > eB) continue;
       if (e._sc === undefined) e._sc = 0.88 + hash2(e.x|0, e.y|0) * 0.28;
-      const sp0 = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
+      const sp0 = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.5) : 1;
       const er0 = e.r * e._sc * (0.4 + 0.6 * sp0);
       e._er = er0;
       if (e.r < 9) continue;   // 小怪不画影子（暗背景上不可见，省开销）
@@ -1114,7 +1114,7 @@ function draw(){
   for(const e of g.enemies){
     if (e.x < eL || e.x > eR || e.y < eT || e.y > eB) continue;
     // 出生缩放
-    const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.25) : 1;
+    const sp = e.spawn > 0 ? Math.max(0, 1 - e.spawn / 0.5) : 1;
     // 体型随机：同类怪也有大小差异（首次渲染时固定，避免抖动）
     if (e._sc === undefined) e._sc = 0.88 + hash2(e.x|0, e.y|0) * 0.28;
     const er = e._er !== undefined ? e._er : (e.r * e._sc * (0.4 + 0.6 * sp));
@@ -1162,8 +1162,8 @@ function draw(){
       ctx.restore();
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
-    if (e.r >= 10) {
-      const w = er*2;
+    if (e.r >= 6) {
+      const w = Math.max(10, er*2);
       (e.boss ? bossBars : normBars).push([e.x-er, e.y-er-8, w, Math.max(0, e.hp/e.maxHp)]);
       if (e.boss) {
         ctx.strokeStyle = 'rgba(255,90,60,.5)'; ctx.lineWidth = 2;
@@ -1366,6 +1366,9 @@ function draw(){
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     } else if(f.t === 'bolt'){
       const pr = 1 - a;
+      const ps = f.ps;
+      const c1 = ps ? ps.c : f.c, c2 = ps ? ps.c2 : f.c2;
+      const sz = ps ? (ps.size || 1) : 1;
       const cx = f.x0 + (f.x1 - f.x0) * pr, cy = f.y0 + (f.y1 - f.y0) * pr;
       const ang = Math.atan2(f.y1 - f.y0, f.x1 - f.x0);
       const bv = f.variant || 0;   // 三连射：① 标准 ② 蓄力（粗长） ③ 速射（细短）
@@ -1376,55 +1379,68 @@ function draw(){
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       const tg = ctx.createLinearGradient(tx, ty, cx, cy);
       tg.addColorStop(0, 'rgba(255,255,255,0)');
-      tg.addColorStop(1, f.c2);
+      tg.addColorStop(1, c2);
       ctx.strokeStyle = tg;
-      ctx.lineWidth = (f.kd === 'staff' ? 10 : f.kd === 'gun' ? 4 : 3) * bmul;
+      ctx.lineWidth = (f.kd === 'staff' ? 10 : f.kd === 'gun' ? 4 : 3) * bmul * sz;
       ctx.globalAlpha = 0.5;
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
-      ctx.lineWidth = f.kd === 'staff' ? 3.4 : 1.4;
+      ctx.lineWidth = (f.kd === 'staff' ? 3.4 : 1.4) * sz;
       ctx.globalAlpha = 0.95;
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(cx, cy); ctx.stroke();
 
       if (f.kd === 'staff'){
-        const rr = 8 + (f.big ? 3 : 0);
+        const rr = (8 + (f.big ? 3 : 0)) * sz;
         const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr * 1.9);
         rg.addColorStop(0, 'rgba(255,255,255,1)');
-        rg.addColorStop(0.3, f.c2);
-        rg.addColorStop(0.62, f.c);
+        rg.addColorStop(0.3, c2);
+        rg.addColorStop(0.62, c1);
         rg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalAlpha = 1; ctx.fillStyle = rg;
         ctx.beginPath(); ctx.arc(cx, cy, rr * 1.9, 0, 6.283); ctx.fill();
-        for (let k3 = 0; k3 < 3; k3++){
-          const aa = pr * 12 + k3 * 2.09;
-          ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(aa) * rr * 1.1, cy + Math.sin(aa) * rr * 1.1, 1.6, 0, 6.283); ctx.fill();
+        if (ps && ps.shape === 'crystal'){
+          // 水晶杖：环绕的棱形碎晶
+          for (let k3 = 0; k3 < 4; k3++){
+            const aa = pr * 10 + k3 * 1.571;
+            const px = cx + Math.cos(aa) * rr * 1.25, py = cy + Math.sin(aa) * rr * 1.25;
+            ctx.save(); ctx.translate(px, py); ctx.rotate(aa);
+            ctx.globalAlpha = 0.9; ctx.fillStyle = c2;
+            ctx.beginPath(); ctx.moveTo(3.2,0); ctx.lineTo(0,1.7); ctx.lineTo(-3.2,0); ctx.lineTo(0,-1.7); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+        } else {
+          for (let k3 = 0; k3 < 3; k3++){
+            const aa = pr * 12 + k3 * 2.09;
+            ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx + Math.cos(aa) * rr * 1.1, cy + Math.sin(aa) * rr * 1.1, 1.6, 0, 6.283); ctx.fill();
+          }
         }
       } else if (f.kd === 'bow'){
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-        ctx.globalAlpha = 1; ctx.fillStyle = f.c2;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.scale(sz, sz);
+        ctx.globalAlpha = 1; ctx.fillStyle = c2;
         ctx.beginPath();
         ctx.moveTo(15, 0); ctx.lineTo(-2, 4.2); ctx.lineTo(-7, 0); ctx.lineTo(-2, -4.2);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = f.c; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = c1; ctx.lineWidth = 1.7; ctx.globalAlpha = 0.9;
         ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(-26, 0); ctx.stroke();
-        ctx.fillStyle = f.c; ctx.globalAlpha = 0.85;
+        ctx.fillStyle = c1; ctx.globalAlpha = 0.85;
         ctx.beginPath();
         ctx.moveTo(-26, 0); ctx.lineTo(-33, 4.4); ctx.lineTo(-29, 0); ctx.lineTo(-33, -4.4);
         ctx.closePath(); ctx.fill();
         ctx.restore();
       } else if (f.kd === 'gun'){
-        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 7);
-        rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.4, f.c2); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        const gr2 = 7 * sz;
+        const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr2);
+        rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.4, c2); rg.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.globalAlpha = 1; ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.arc(cx, cy, 7, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, gr2, 0, 6.283); ctx.fill();
       } else {
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(pr * 14);
-        ctx.globalAlpha = 1; ctx.fillStyle = f.c2;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(pr * 14); ctx.scale(sz, sz);
+        ctx.globalAlpha = 1; ctx.fillStyle = c2;
         ctx.beginPath();
         ctx.moveTo(10, 0); ctx.lineTo(-2, 2.8); ctx.lineTo(-6, 0); ctx.lineTo(-2, -2.8);
         ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = f.c; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = c1; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.9;
         ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(-12, 0); ctx.stroke();
         ctx.restore();
       }
@@ -2735,6 +2751,18 @@ function showItemInfo(slot){
         if (D.desc) h += `<div style="font-size:10px;color:#6a6a76;padding:0 9px 5px">${D.desc}</div>`;
       }
       h += `</div>`;
+    }
+    // 武器特性（投射物词条）
+    if (slot === 'weapon' && it.tag) {
+      const TAG_DESC = { '自然':'弹道为翠绿光球，命中带生机', '腐蚀':'弹道为暗绿骨焰，附带蚀骨之感',
+        '奥术':'弹道为冰蓝晶体，环绕碎晶飞旋', '贯穿':'木质长箭，一箭穿一排',
+        '精准':'金属弩矢，弹道细直如线', '爆发':'枪口火光四溅，弹丸拖出烟尾',
+        '多重':'旋刃翻飞，一次多枚',
+        '突刺':'刀光前刺，收招极快', '重击':'厚刃下劈，范围更大',
+        '连击':'双段快斩，出手频繁' };
+      h += `<div class="ii-sec"><div style="color:#7a7a86;margin-bottom:4px">特性</div>
+        <div class="ii-row"><span style="color:${it.color}">◆ ${it.tag}</span></div>
+        <div style="font-size:10px;color:#6a6a76;padding:0 9px 4px">${TAG_DESC[it.tag] || ''}</div></div>`;
     }
     // 武器技能
     const sks = slot === 'weapon' && DATA.WEAPON_SKILL && DATA.WEAPON_SKILL[it.base];

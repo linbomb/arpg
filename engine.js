@@ -296,31 +296,31 @@
 
   const BASES = [
     // 武器 25 种：img 对应素材表 w01~w25，fx 决定攻击动作与技能组
-    { slot: 'weapon', name: '生锈短剑', stat: 'atk', v: 6, icon: '🗡', img: 'w01', fx: 'thrust' },
-    { slot: 'weapon', name: '骑士长剑', stat: 'atk', v: 8, icon: '🗡', img: 'w02', fx: 'thrust' },
-    { slot: 'weapon', name: '巨剑', stat: 'atk', v: 12, icon: '⚔', img: 'w03', fx: 'heavy' },
-    { slot: 'weapon', name: '淬毒匕首', stat: 'atk', v: 6, icon: '🔪', img: 'w04', fx: 'twin' },
-    { slot: 'weapon', name: '月牙弯刀', stat: 'atk', v: 9, icon: '🔪', img: 'w05', fx: 'twin' },
-    { slot: 'weapon', name: '单手战斧', stat: 'atk', v: 10, icon: '🪓', img: 'w06', fx: 'heavy' },
-    { slot: 'weapon', name: '双刃巨斧', stat: 'atk', v: 13, icon: '🪓', img: 'w07', fx: 'heavy' },
-    { slot: 'weapon', name: '长柄战矛', stat: 'atk', v: 9, icon: '⚔', img: 'w08', fx: 'pierce' },
-    { slot: 'weapon', name: '三叉戟', stat: 'atk', v: 10, icon: '🔱', img: 'w09', fx: 'pierce' },
-    { slot: 'weapon', name: '重装战锤', stat: 'atk', v: 12, icon: '🔨', img: 'w10', fx: 'heavy' },
-    { slot: 'weapon', name: '钉头锤', stat: 'atk', v: 11, icon: '🔨', img: 'w11', fx: 'heavy' },
-    { slot: 'weapon', name: '木制法杖', stat: 'atk', v: 8, icon: '🪄', img: 'w12', fx: 'thrust' },
-    { slot: 'weapon', name: '骨质短杖', stat: 'atk', v: 7, icon: '🦴', img: 'w13', fx: 'thrust' },
-    { slot: 'weapon', name: '长弓', stat: 'atk', v: 8, icon: '🏹', img: 'w14', fx: 'pierce' },
-    { slot: 'weapon', name: '十字弩', stat: 'atk', v: 9, icon: '🏹', img: 'w15', fx: 'pierce' },
-    { slot: 'weapon', name: '燧发火枪', stat: 'atk', v: 11, icon: '🔫', img: 'w16', fx: 'pierce' },
-    { slot: 'weapon', name: '投掷飞刀', stat: 'atk', v: 7, icon: '🔪', img: 'w17', fx: 'twin' },
-    { slot: 'weapon', name: '锁链鞭', stat: 'atk', v: 9, icon: '⛓', img: 'w18', fx: 'twin' },
-    { slot: 'weapon', name: '金属拳套', stat: 'atk', v: 8, icon: '🥊', img: 'w19', fx: 'heavy' },
-    { slot: 'weapon', name: '死神镰刀', stat: 'atk', v: 12, icon: '🌙', img: 'w20', fx: 'heavy' },
-    { slot: 'weapon', name: '双持短刀', stat: 'atk', v: 8, icon: '🗡', img: 'w21', fx: 'twin' },
-    { slot: 'weapon', name: '符文长剑', stat: 'atk', v: 11, icon: '⚔', img: 'w22', fx: 'thrust' },
-    { slot: 'weapon', name: '水晶法杖', stat: 'atk', v: 10, icon: '🔮', img: 'w23', fx: 'thrust' },
-    { slot: 'weapon', name: '骷髅战锤', stat: 'atk', v: 12, icon: '💀', img: 'w24', fx: 'heavy' },
-    { slot: 'weapon', name: '龙牙巨剑', stat: 'atk', v: 14, icon: '⚔', img: 'w25', fx: 'heavy' },
+    { slot: 'weapon', name: '生锈短剑', tag: '突刺', stat: 'atk', v: 6, icon: '🗡', img: 'w01', fx: 'thrust' },
+    { slot: 'weapon', name: '骑士长剑', tag: '突刺', stat: 'atk', v: 8, icon: '🗡', img: 'w02', fx: 'thrust' },
+    { slot: 'weapon', name: '巨剑', tag: '重击', stat: 'atk', v: 12, icon: '⚔', img: 'w03', fx: 'heavy' },
+    { slot: 'weapon', name: '淬毒匕首', tag: '连击', stat: 'atk', v: 6, icon: '🔪', img: 'w04', fx: 'twin' },
+    { slot: 'weapon', name: '月牙弯刀', tag: '连击', stat: 'atk', v: 9, icon: '🔪', img: 'w05', fx: 'twin' },
+    { slot: 'weapon', name: '单手战斧', tag: '重击', stat: 'atk', v: 10, icon: '🪓', img: 'w06', fx: 'heavy' },
+    { slot: 'weapon', name: '双刃巨斧', tag: '重击', stat: 'atk', v: 13, icon: '🪓', img: 'w07', fx: 'heavy' },
+    { slot: 'weapon', name: '长柄战矛', tag: '贯穿', stat: 'atk', v: 9, icon: '⚔', img: 'w08', fx: 'pierce' },
+    { slot: 'weapon', name: '三叉戟', tag: '贯穿', stat: 'atk', v: 10, icon: '🔱', img: 'w09', fx: 'pierce' },
+    { slot: 'weapon', name: '重装战锤', tag: '重击', stat: 'atk', v: 12, icon: '🔨', img: 'w10', fx: 'heavy' },
+    { slot: 'weapon', name: '钉头锤', tag: '重击', stat: 'atk', v: 11, icon: '🔨', img: 'w11', fx: 'heavy' },
+    { slot: 'weapon', name: '木制法杖', tag: '自然', stat: 'atk', v: 8, icon: '🪄', img: 'w12', fx: 'thrust' },
+    { slot: 'weapon', name: '骨质短杖', tag: '腐蚀', stat: 'atk', v: 7, icon: '🦴', img: 'w13', fx: 'thrust' },
+    { slot: 'weapon', name: '长弓', tag: '贯穿', stat: 'atk', v: 8, icon: '🏹', img: 'w14', fx: 'pierce' },
+    { slot: 'weapon', name: '十字弩', tag: '精准', stat: 'atk', v: 9, icon: '🏹', img: 'w15', fx: 'pierce' },
+    { slot: 'weapon', name: '燧发火枪', tag: '爆发', stat: 'atk', v: 11, icon: '🔫', img: 'w16', fx: 'pierce' },
+    { slot: 'weapon', name: '投掷飞刀', tag: '多重', stat: 'atk', v: 7, icon: '🔪', img: 'w17', fx: 'twin' },
+    { slot: 'weapon', name: '锁链鞭', tag: '连击', stat: 'atk', v: 9, icon: '⛓', img: 'w18', fx: 'twin' },
+    { slot: 'weapon', name: '金属拳套', tag: '重击', stat: 'atk', v: 8, icon: '🥊', img: 'w19', fx: 'heavy' },
+    { slot: 'weapon', name: '死神镰刀', tag: '重击', stat: 'atk', v: 12, icon: '🌙', img: 'w20', fx: 'heavy' },
+    { slot: 'weapon', name: '双持短刀', tag: '连击', stat: 'atk', v: 8, icon: '🗡', img: 'w21', fx: 'twin' },
+    { slot: 'weapon', name: '符文长剑', tag: '突刺', stat: 'atk', v: 11, icon: '⚔', img: 'w22', fx: 'thrust' },
+    { slot: 'weapon', name: '水晶法杖', tag: '奥术', stat: 'atk', v: 10, icon: '🔮', img: 'w23', fx: 'thrust' },
+    { slot: 'weapon', name: '骷髅战锤', tag: '重击', stat: 'atk', v: 12, icon: '💀', img: 'w24', fx: 'heavy' },
+    { slot: 'weapon', name: '龙牙巨剑', tag: '重击', stat: 'atk', v: 14, icon: '⚔', img: 'w25', fx: 'heavy' },
     { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30, icon: '🧥' },
     { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42, icon: '🛡' },
     { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26, icon: '👘' },
@@ -820,7 +820,7 @@
 
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || base.name);
     return {
-      slot: base.slot, base: base.name, icon: base.icon, img: base.img || null, fx: base.fx || null, rarity: ri,
+      slot: base.slot, base: base.name, icon: base.icon, img: base.img || null, fx: base.fx || null, tag: base.tag || null, rarity: ri,
       name: fullName, rname: R.name, color: R.color,
       power: 1 + ri * 0.04,   // 装备无数值属性，机制强度随品质微增
       mech, trigger, weapon, wmod, mods,
@@ -1910,8 +1910,26 @@
     }
   }
 
+  /* 投射物外观：按武器 img 区分，让每把远程武器打出来不一样 */
+  const PROJ_STYLE = {
+    w12: { c: '#7ef0a8', c2: '#e8ffe8', shape: 'orb',    size: 1.0  },  // 木制法杖·自然
+    w13: { c: '#cfd8a8', c2: '#f6fae6', shape: 'orb',    size: 0.85 },  // 骨质短杖·腐蚀
+    w23: { c: '#8ec8ff', c2: '#eaf6ff', shape: 'crystal',size: 1.15 },  // 水晶法杖·奥术
+    w14: { c: '#d8b070', c2: '#fff2d6', shape: 'arrow',  size: 1.0  },  // 长弓·木箭
+    w15: { c: '#b8c2d4', c2: '#f2f7ff', shape: 'arrow',  size: 0.85 },  // 十字弩·弩矢
+    w16: { c: '#ffa040', c2: '#fff0c0', shape: 'bullet', size: 1.1  },  // 燧发火枪·火弹
+    w17: { c: '#c8d8f0', c2: '#ffffff', shape: 'dagger', size: 1.0  }   // 投掷飞刀·旋刃
+  };
   // 无头模拟时可关闭特效（不影响随机序列与数值）
-  function pushFx(g, o) { if (g && g.noFx) return; if (o.makeSegs) { o.segs = o.makeSegs(); o.makeSegs = null; } g.fx.push(o); }
+  function pushFx(g, o) {
+    if (g && g.noFx) return;
+    if (o.t === 'bolt' && !o.ps) {
+      const w = g.gear && g.gear.weapon;
+      if (w && PROJ_STYLE[w.img]) o.ps = PROJ_STYLE[w.img];
+    }
+    if (o.makeSegs) { o.segs = o.makeSegs(); o.makeSegs = null; }
+    g.fx.push(o);
+  }
 
   function addLog(g, t) { g.log.push(t); if (g.log.length > 30) g.log.shift(); }
 
@@ -1990,10 +2008,13 @@
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
-      kx: 0, ky: 0, spawn: 0.25,
+      kx: 0, ky: 0, spawn: 0.5,
       ai: k.ai || null, blast: k.blast || 0, shootR: k.shootR || 0, keep: k.keep || 0,
       gen: 0
     });
+    // 出生提示：地面尘土 + 扩散环，避免「凭空冒出来」
+    pushFx(g, { t: 'ring', x: ex, y: ey, color: 'rgba(150,140,120,.55)', life: 0.42, max: 0.42, r: k.r * 1.6 });
+    pushFx(g, { t: 'ring', x: ex, y: ey, color: k.color, life: 0.3, max: 0.3, r: k.r * 1.1 });
   }
 
   function spawnEnemy(g) {
@@ -2052,7 +2073,7 @@
         else k = pool[Math.floor(g.rng() * pool.length)];
       }
       const ang = baseAng + (g.rng() - 0.5) * 0.9;
-      const dd = 205 + g.rng() * 95;   // 生成在视野内偏远处，玩家要主动过去
+      const dd = 250 + g.rng() * 100;   // 生成在屏幕边缘/外，不会贴着玩家冒出来
       spawnAt(g, k, ang, dd);
     }
   }

@@ -149,6 +149,24 @@
       cost: { aspeed: -7 },// 负重
       up: { name: '护盾强化', desc: '护盾上限 +50%' }
     },
+    regen: {
+      id: 'regen', name: '再生', tier: 1, icon: '♻',
+      desc: '每秒回复最大生命 1.2%（叠加），受击后 0.6 秒内暂停',
+      cost: { atk: -6 },
+      up: { name: '再生强化', desc: '再生 +0.5%/秒' }
+    },
+    thorns: {
+      id: 'thorns', name: '荆棘', tier: 1, icon: '✳',
+      desc: '受击时反弹 40% 伤害给周围敌人',
+      cost: { hp: -6 },
+      up: { name: '荆棘强化', desc: '反弹 +25%' }
+    },
+    guard: {
+      id: 'guard', name: '铁壁', tier: 2, icon: '▣',
+      desc: '受到的伤害减免 5%（叠加，上限 30%）',
+      cost: { aspeed: -5 },
+      up: { name: '铁壁强化', desc: '减伤 +3%' }
+    },
     combo: {
       id: 'combo', name: '连击', tier: 2, icon: '✦',
       desc: '暴击累积连击点，满 5 点自动释放连斩',
@@ -264,6 +282,9 @@
     lifesteal: { name: '吸血·觉醒', desc: '伤害 15% 额外转护盾' },
     explode:   { name: '爆炸·觉醒', desc: '爆炸范围 +50%' },
     shield:    { name: '护盾·觉醒', desc: '护盾上限翻倍' },
+    regen:     { name: '再生·觉醒', desc: '再生翻倍且受击不中断' },
+    thorns:    { name: '荆棘·觉醒', desc: '反弹伤害翻倍并扩散' },
+    guard:     { name: '铁壁·觉醒', desc: '减伤上限提升到 45%' },
     combo:     { name: '连击·觉醒', desc: '连斩伤害翻倍' },
     mine:      { name: '地雷·觉醒', desc: '地雷引爆时连锁' },
     summon:    { name: '召唤·觉醒', desc: '召唤物永久 + 上限 8' },
@@ -360,7 +381,17 @@
     { id: 'frost',       name: '霜缚', desc: '命中使敌人减速 40%，持续 1.2 秒' },
     { id: 'thunderstep', name: '雷霆步', desc: '移动时留下电弧，对沿途敌人造成 35% 攻击伤害' },
     { id: 'meteorlord',  name: '陨星',   desc: '每 5 秒天降陨石（130 范围，200% 伤害）' },
-    { id: 'dragonbreath',name: '龙息',   desc: '攻击有 22% 概率喷出扇形火焰（150% 伤害并点燃）' }
+    { id: 'dragonbreath',name: '龙息',   desc: '攻击有 22% 概率喷出扇形火焰（150% 伤害并点燃）' },
+    { id: 'mirror',      name: '镜像',   desc: '攻击有 25% 概率召唤分身同步挥砍（70% 伤害）' },
+    { id: 'corpseblast', name: '尸爆',   desc: '敌人死亡时爆炸，对 95 范围造成其 35% 最大生命伤害（可连锁）' },
+    { id: 'thornmail',   name: '荆棘甲', desc: '受击时对 110 范围内敌人反弹 80% 伤害' },
+    { id: 'timestop',    name: '时停',   desc: '每 14 秒冻结全场敌人 1.5 秒' },
+    { id: 'soulharvest', name: '灵魂收割', desc: '击杀永久 +6% 攻击（最多 8 层），受伤损失一半' },
+    { id: 'rift',        name: '裂空',   desc: '每 9 秒在最密集处撕开裂隙 3 秒，持续吸引并伤害' },
+    { id: 'sacrifice',   name: '献祭',   desc: '攻击消耗 4% 最大生命换取 +60% 伤害' },
+    { id: 'hunter',      name: '猎杀',   desc: '标记目标受到 +50% 伤害，击杀后转移并永久 +2% 攻击' },
+    { id: 'wraith',      name: '幽影',   desc: '25% 概率闪避攻击，闪避后短暂加速' },
+    { id: 'resonance',   name: '共鸣',   desc: '每次释放技能 +10% 攻击（最多 5 层），3 秒不释放清零' }
   ];
 
   const EKINDS = [
@@ -770,7 +801,7 @@
     const out = [];
     const bm = biasMechFor(g) || mainMech(g) || g._prefMech || null;
     // 生存机制计数：不足 2 件时，第一个选项强制给生存机制（否则玩家会被怪活活打死）
-    const SURV = ['lifesteal', 'shield'];
+    const SURV = ['lifesteal', 'shield', 'regen', 'thorns', 'guard'];
     let survN = 0;
     for (const s0 of SLOTS) { const it0 = g.gear[s0]; if (it0 && SURV.includes(it0.mech)) survN++; }
     const needSurv = survN < 2;
@@ -1072,6 +1103,15 @@
     if (cur.aspeed) aspeed *= (1 + cur.aspeed / 100);
     if (cur.range) range *= (1 + cur.range / 100);
     if (cur.dr) dr += cur.dr;
+    // 续航类机制：再生 / 荆棘 / 铁壁（按件数叠加，受觉醒强化）
+    {
+      const mc0 = mechCounts(g.gear);
+      const nRegen = mc0.regen || 0, nThorns = mc0.thorns || 0, nGuard = mc0.guard || 0;
+      g.res.regenPct = nRegen > 0 ? (0.012 + (nRegen - 1) * 0.007) * (g.awake === 'regen' ? 2 : 1) : 0;
+      g.res.thornsPct = nThorns > 0 ? (0.40 + (nThorns - 1) * 0.15) * (g.awake === 'thorns' ? 2 : 1) : 0;
+      const guardCap = g.awake === 'guard' ? 0.45 : 0.30;
+      dr += Math.min(guardCap * 100, nGuard * 5);
+    }
     g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
     g.up.xpMult = (1 + xpPct / 100);
     // 套装：2 件 / 4 件
@@ -1215,6 +1255,8 @@
         pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 12, txt: '处决', color: '#ff5a5a', life: 0.7, max: 0.7 });
       }
     }
+    // 传说：猎杀（被标记目标额外 +50%）
+    if (hasUnique(g, 'hunter') && g._hunt === e) dmg = Math.round(dmg * 1.5);
     // 传说：狂怒（生命越低攻击越高）
     if (hasUnique(g, 'berserk')) {
       const lost = 1 - Math.max(0, p0.hp / p0.maxHp);
@@ -1291,6 +1333,12 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    // 传说：共鸣（释放技能叠层）
+    if (hasUnique(g, 'resonance')) {
+      g._resLayers = Math.min(5, (g._resLayers || 0) + 1);
+      g._resT = 3;
+      pushFx(g, { t: 'resonance', x: p.x, y: p.y, n: g._resLayers, life: 0.5, max: 0.5 });
+    }
     // 技能名飘字：让玩家明确看到「技能放出来了」，而不是以为只有普攻
     pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: sk.name, color: '#cfe8ff', life: 0.65, max: 0.65, big: true });
 
@@ -1582,6 +1630,33 @@
       }
       pushFx(g, { t: 'text', x: g.player.x, y: g.player.y - 46, txt: '+0.4%', color: '#ffd75c', life: 0.55, max: 0.55 });
     }
+    // 传说：尸爆（死亡爆炸，可连锁 2 层）
+    if (hasUnique(g, 'corpseblast')) {
+      const bd = e._blastDepth || 0;
+      if (bd < 2) {
+        const blast = Math.round(e.maxHp * 0.35);
+        pushFx(g, { t: 'corpseblast', x: e.x, y: e.y, r: 95, life: 0.4, max: 0.4 });
+        pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#ff9040', life: 0.34, max: 0.34, r: 95 });
+        for (const e2 of g.enemies.slice()) {
+          if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= 95) {
+            e2._blastDepth = bd + 1;
+            dealDamage(g, e2, blast, {});
+          }
+        }
+        g.shake = Math.min(2.4, (g.shake || 0) + 0.5);
+      }
+    }
+    // 传说：灵魂收割（击杀叠层）
+    if (hasUnique(g, 'soulharvest')) {
+      g._souls = Math.min(8, (g._souls || 0) + 1);
+      pushFx(g, { t: 'soulGain', x: e.x, y: e.y, tx: g.player.x, ty: g.player.y, life: 0.45, max: 0.45 });
+    }
+    // 传说：猎杀（击杀标记目标 → 永久 +2% 攻击）
+    if (hasUnique(g, 'hunter') && g._hunt === e) {
+      g.player.atk = Math.round(g.player.atk * 1.02 * 100) / 100;
+      g._hunt = null;
+      pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 10, txt: '猎杀 +2%', color: '#ff6b6b', life: 0.9, max: 0.9 });
+    }
     // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
     if (e.boss) {
       pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 20, txt: '层主击杀！', color: '#ffd75c', life: 1.4, max: 1.4, crit: true });
@@ -1631,7 +1706,7 @@
     split: 'aoe', explode: 'aoe', whirl: 'aoe',
     pierce: 'single', chain: 'single',
     summon: 'pet', mine: 'pet',
-    lifesteal: 'sustain', shield: 'sustain',
+    lifesteal: 'sustain', shield: 'sustain', regen: 'sustain', thorns: 'sustain', guard: 'sustain',
     combo: 'haste'
   };
   // 跨流派冲突：清场 vs 单体、召唤物 vs 续航，抢同一份输出/资源
@@ -1828,6 +1903,14 @@
       spawnWave(g);
     }
 
+    /* --- 再生机制：每秒回血 --- */
+    if (g.res.regenPct > 0 && p.hp > 0) {
+      const sinceHit = g.time - (g.res.lastHitT || -99);
+      if (g.awake === 'regen' || sinceHit >= 0.6) {
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * g.res.regenPct * dt);
+      }
+    }
+
     /* --- 每 3 秒触发 onTick --- */
     g.tickTimer += dt;
     if (g.tickTimer >= 3) {
@@ -1856,20 +1939,22 @@
     }
     // 敌人在攻击范围内时，优先打（不跑去捡）
     if (near && dist(near, p) <= p.range) { target = near; goDrop = false; }
+    if (p.wraithT > 0) p.wraithT = Math.max(0, p.wraithT - dt);
+    const pSpd = p.speed * (p.wraithT > 0 ? 1.45 : 1);
     const inp = g.input;
     if (inp && inp.active && (inp.dx || inp.dy)) {
       // 手动摇杆：完全由玩家控制走位
       const m = Math.hypot(inp.dx, inp.dy) || 1;
-      p.x += (inp.dx / m) * p.speed * dt;
-      p.y += (inp.dy / m) * p.speed * dt;
+      p.x += (inp.dx / m) * pSpd * dt;
+      p.y += (inp.dy / m) * pSpd * dt;
       p.face = Math.atan2(inp.dy, inp.dx);
     } else if (target) {
       // 自动走向目标（怪或掉落物），手动摇杆可随时接管
       const d = dist(target, p);
       const stop = goDrop ? 8 : Math.min(88, p.range * 0.85);
       if (d > stop) {
-        p.x += (target.x - p.x) / d * p.speed * dt;
-        p.y += (target.y - p.y) / d * p.speed * dt;
+        p.x += (target.x - p.x) / d * pSpd * dt;
+        p.y += (target.y - p.y) / d * pSpd * dt;
       }
     } else {
       p.x += Math.cos(g.time * 0.7) * p.speed * 0.5 * dt;
@@ -1915,6 +2000,60 @@
       }
     }
 
+    /* --- 传说：共鸣（3 秒不放技能清零） --- */
+    if (hasUnique(g, 'resonance') && (g._resLayers || 0) > 0) {
+      g._resT = (g._resT || 0) - dt;
+      if (g._resT <= 0) g._resLayers = 0;
+    }
+    /* --- 传说：时停（定时冻结全场） --- */
+    if (hasUnique(g, 'timestop')) {
+      g._ts2Cd = (g._ts2Cd === undefined ? 11 : g._ts2Cd) - dt;
+      if (g._ts2Cd <= 0) {
+        g._ts2Cd = 14; g.freezeT = 1.5;
+        pushFx(g, { t: 'timewave', x: p.x, y: p.y, r: 430, life: 0.62, max: 0.62 });
+        pushFx(g, { t: 'text', x: p.x, y: p.y - 54, txt: '时停', color: '#8fd8ff', life: 1.0, max: 1.0, big: true });
+        g.shake = Math.min(3, (g.shake || 0) + 0.8);
+      }
+    }
+    if (g.freezeT > 0) g.freezeT = Math.max(0, g.freezeT - dt);
+    /* --- 传说：裂空（定时撕开裂隙） --- */
+    if (hasUnique(g, 'rift')) {
+      g._riftCd = (g._riftCd === undefined ? 5 : g._riftCd) - dt;
+      if (g._riftCd <= 0 && g.enemies.length) {
+        let best = null, bestN = 0;
+        for (const e of g.enemies) {
+          if (!e || e.hp <= 0) continue;
+          let n = 0;
+          for (const e2 of g.enemies) if (e2 && e2.hp > 0 && Math.hypot(e2.x - e.x, e2.y - e.y) <= 90) n++;
+          if (n > bestN) { bestN = n; best = e; }
+        }
+        if (best) {
+          g._riftCd = 9;
+          g._rifts = g._rifts || [];
+          g._rifts.push({ x: best.x, y: best.y, t: 3, tick: 0 });
+        } else g._riftCd = 1;
+      }
+      if (g._rifts && g._rifts.length) {
+        for (let i = g._rifts.length - 1; i >= 0; i--) {
+          const rf = g._rifts[i];
+          rf.t -= dt;
+          if (rf.t <= 0) { g._rifts.splice(i, 1); continue; }
+          rf.tick -= dt;
+          const dmgOn = rf.tick <= 0;
+          if (dmgOn) rf.tick = 0.5;
+          for (const e of g.enemies.slice()) {
+            if (!e || e.hp <= 0) continue;
+            const dx = rf.x - e.x, dy = rf.y - e.y, dd = Math.hypot(dx, dy) || 1;
+            if (dd <= 110) {
+              e.x += dx / dd * 46 * dt; e.y += dy / dd * 46 * dt;
+              if (dmgOn) dealDamage(g, e, p.atk * 0.8, {});
+            }
+          }
+          pushFx(g, { t: 'rift', x: rf.x, y: rf.y, rot: rf.t * 2.4, r: 62, life: 0.14, max: 0.14 });
+        }
+      }
+    }
+
     /* --- 攻击 --- */
     p.atkAnim = Math.max(0, p.atkAnim - dt);
     p.atkCd -= dt;
@@ -1926,6 +2065,22 @@
       p.atkCd = p.atkInterval;
       const isCrit = g.rng() * 100 < p.crit;
       let dmg = p.atk * (p.weaponMult || 1) * (isCrit ? p.critdmg / 100 : 1);
+      // 传说：灵魂收割 / 共鸣（攻击倍率）
+      if (hasUnique(g, 'soulharvest')) dmg *= 1 + (g._souls || 0) * 0.06;
+      if (hasUnique(g, 'resonance')) dmg *= 1 + (g._resLayers || 0) * 0.10;
+      // 传说：献祭（烧血换伤害）
+      if (hasUnique(g, 'sacrifice') && p.hp > p.maxHp * 0.25) {
+        p.hp -= p.maxHp * 0.04;
+        dmg *= 1.6;
+        pushFx(g, { t: 'sacrifice', x: p.x, y: p.y, life: 0.42, max: 0.42 });
+      }
+      // 传说：猎杀（维持标记）
+      if (hasUnique(g, 'hunter')) {
+        if (!g._hunt || g._hunt.hp <= 0 || g.enemies.indexOf(g._hunt) < 0) {
+          g._hunt = near;
+          if (near) pushFx(g, { t: 'crosshair', x: near.x, y: near.y, r: near.r, life: 0.55, max: 0.55 });
+        }
+      }
       p.atkAnim = 0.13;
       // ---- 武器流派：决定攻击形态 ----
       const W = g.weapon || 'slash';
@@ -2068,6 +2223,12 @@
         pushFx(g, { t: 'afterimage', x: p.x - Math.cos(p.face) * 12, y: p.y - Math.sin(p.face) * 12, color: '#9adcff', life: 0.32, max: 0.32 });
         pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '回响', color: '#9adcff', life: 0.5, max: 0.5 });
       }
+      // 传说：镜像（分身从对侧同步挥砍）
+      if (hasUnique(g, 'mirror') && near && g.rng() < 0.25) {
+        const mxx = p.x - Math.cos(p.face) * 36, myy = p.y - Math.sin(p.face) * 36;
+        pushFx(g, { t: 'mirror', x: mxx, y: myy, ang: p.face, life: 0.32, max: 0.32 });
+        for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * 0.7, {}); }
+      }
     }
 
     /* --- 敌人行动 --- */
@@ -2092,6 +2253,7 @@
         e.stun = Math.max(0, e.stun - dt);
         if (e.stun > 0) continue;
       }
+      if (g.freezeT > 0) continue;   // 传说·时停：全场冻结
       if (e.kx || e.ky) {
         e.x += e.kx; e.y += e.ky;
         e.kx *= 0.78; e.ky *= 0.78;
@@ -2300,6 +2462,13 @@
   function hurtPlayer(g, raw) {
     const p = g.player, r = g.res;
     let dmg = Math.max(1, Math.round(raw));
+    // 传说：幽影（概率闪避）
+    if (hasUnique(g, 'wraith') && g.rng() < 0.25) {
+      p.wraithT = 0.7;
+      pushFx(g, { t: 'smoke', x: p.x, y: p.y, life: 0.42, max: 0.42 });
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '闪避', color: '#c8b4ff', life: 0.6, max: 0.6 });
+      return 0;
+    }
     // 传说：守护（每层免死一次）
     if (hasUnique(g, 'guardian') && !g.guardUsed && p.hp - dmg <= 0) {
       g.guardUsed = true;
@@ -2333,6 +2502,15 @@
     }
     if (dmg > 0) {
       p.hp -= dmg; p.flash = 0.16;
+      g.res.lastHitT = g.time;
+      // 荆棘：反弹伤害给周围敌人
+      if (g.res.thornsPct > 0) {
+        const back = Math.max(1, Math.round(dmg * g.res.thornsPct));
+        for (const e of g.enemies.slice()) {
+          if (e && e.hp > 0 && dist(e, p) <= 80) dealDamage(g, e, back);
+        }
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0a05c', life: 0.28, max: 0.28, r: 80 });
+      }
       pushFx(g, { t: 'text', x: p.x, y: p.y - 22, txt: '-' + Math.round(dmg), color: '#ff6b6b', life: 0.8, max: 0.8 });
       // 反伤：对攻击者周围造成伤害
       if (r.thorns > 0) {
@@ -2340,6 +2518,18 @@
           if (e && e.hp > 0 && dist(e, p) <= 70) dealDamage(g, e, r.thorns);
         }
       }
+    }
+    // 传说：荆棘甲（受击反弹）
+    if (hasUnique(g, 'thornmail')) {
+      for (const e of g.enemies.slice()) {
+        if (e && e.hp > 0 && dist(e, p) <= 110) dealDamage(g, e, raw * 0.8, {});
+      }
+      pushFx(g, { t: 'thornRing', x: p.x, y: p.y, life: 0.36, max: 0.36 });
+    }
+    // 传说：灵魂收割（受伤损失一半灵魂）
+    if (hasUnique(g, 'soulharvest') && (g._souls || 0) > 0) {
+      g._souls = Math.floor(g._souls / 2);
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 46, txt: '灵魂溃散', color: '#b48cff', life: 0.7, max: 0.7 });
     }
     triggerMechs(g, 'onHurt', null, p.atk, false);
     if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }

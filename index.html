@@ -180,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092055"></script>
+<script src="engine.js?v=202612092145"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -241,7 +241,8 @@ let bagSel = null, fuseMode = false, bagPausedBefore = false;
 const MCOLOR = {
   split:'#ff9a5c', chain:'#8fd0ff', pierce:'#c0c8d8', lifesteal:'#f07a9c',
   explode:'#ffa040', shield:'#8ab4ff', combo:'#ffd75c', mine:'#e08030',
-  summon:'#b9a0f0', whirl:'#5ce0c8'
+  summon:'#b9a0f0', whirl:'#5ce0c8',
+  regen:'#6ce0a0', thorns:'#e0a05c', guard:'#a0a8c0'
 };
 const MCOL = id => (id && MCOLOR[id]) || '#6a6a76';
 const STATN = { range:'范围', lifesteal:'吸血', dr:'减伤', gold:'金币', xp:'经验', thorns:'反伤', atk:'攻击', hp:'生命', crit:'暴击率', critdmg:'暴伤', speed:'移速', aspeed:'攻速' };
@@ -877,6 +878,28 @@ function draw(){
     }
     ctx.restore();
     ctx.globalAlpha = 1;
+    // 传说·时停：被冻结的敌人覆一层冰蓝
+    if (g.freezeT > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = 'rgba(110,190,255,.45)';
+      ctx.beginPath(); ctx.arc(e.x, e.y, er * 1.04, 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+    // 传说·猎杀：标记目标头顶旋转准星
+    if (E.hasUnique && E.hasUnique(g, 'hunter') && g._hunt === e) {
+      const Rc = er + 8;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(g.time * 1.5);
+      ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.9;
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(1.5708);
+        ctx.beginPath(); ctx.moveTo(Rc, 0); ctx.lineTo(Rc + 6, 0); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, Rc, 0, 6.283); ctx.stroke();
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
     if (e.r >= 10) {
       const w = er*2;
       ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(e.x-er-1, e.y-er-9, w+2, 5);
@@ -976,6 +999,25 @@ function draw(){
   drawHeldWeapon(p, ap);
   ctx.restore();
   ctx.restore();
+
+  // 传说·灵魂收割：环绕玩家的紫色灵魂球（层数可见）
+  if (E.hasUnique && E.hasUnique(g, 'soulharvest') && (g._souls || 0) > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    const ns = g._souls;
+    for (let k = 0; k < ns; k++) {
+      const ang = g.time * 1.7 + k * (6.283 / ns);
+      const d = p.r + 15;
+      const sx = p.x + Math.cos(ang) * d;
+      const sy = p.y + Math.sin(ang) * d * 0.75;
+      const rgs2 = ctx.createRadialGradient(sx, sy, 0, sx, sy, 7);
+      rgs2.addColorStop(0, 'rgba(240,225,255,.95)');
+      rgs2.addColorStop(0.4, 'rgba(170,120,255,.75)');
+      rgs2.addColorStop(1, 'rgba(110,60,220,0)');
+      ctx.fillStyle = rgs2;
+      ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 6.283); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   // 武器刃口轨迹（玩家之后、特效之前）
   drawWeaponTrail();
@@ -1442,6 +1484,176 @@ function draw(){
         const d = R * (0.45 + ((k * 37) % 10) / 14);
         ctx.globalAlpha = a * 0.85; ctx.fillStyle = k % 3 ? '#ffb050' : '#fff0c0';
         ctx.beginPath(); ctx.arc(f.x + Math.cos(aa) * d, f.y + Math.sin(aa) * d, 2.6 * a + 0.6, 0, 6.283); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'mirror'){
+      // 镜像：淡蓝分身 + 交叉刀光
+      const pr = 1 - a;
+      ctx.globalCompositeOperation = 'lighter';
+      const rgm2 = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 26);
+      rgm2.addColorStop(0, 'rgba(200,235,255,' + (a * 0.6) + ')');
+      rgm2.addColorStop(0.6, 'rgba(90,160,255,' + (a * 0.32) + ')');
+      rgm2.addColorStop(1, 'rgba(60,120,255,0)');
+      ctx.fillStyle = rgm2;
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, 15, 22, 0, 0, 6.283); ctx.fill();
+      const Lm = 52 * (0.5 + pr * 0.9);
+      for (const off of [-0.7, 0.7]) {
+        ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.ang + off);
+        const gg2 = ctx.createLinearGradient(0, 0, Lm, 0);
+        gg2.addColorStop(0, 'rgba(160,220,255,0)');
+        gg2.addColorStop(0.6, 'rgba(205,242,255,' + (a * 0.9) + ')');
+        gg2.addColorStop(1, 'rgba(140,200,255,0)');
+        ctx.globalAlpha = a; ctx.fillStyle = gg2;
+        ctx.beginPath(); ctx.moveTo(6, -2); ctx.lineTo(Lm, 0); ctx.lineTo(6, 2); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'corpseblast'){
+      // 尸爆：橙色碎块四散 + 爆心
+      const pr = 1 - a;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 10; k++) {
+        const ang = k * 0.628 + pr * 2;
+        const d = pr * f.r * 0.95 + 6;
+        ctx.globalAlpha = a * 0.95;
+        ctx.fillStyle = k % 2 ? '#ffb050' : '#ff6a30';
+        ctx.beginPath(); ctx.arc(f.x + Math.cos(ang) * d, f.y + Math.sin(ang) * d, 3.4 * (1 - pr * 0.4), 0, 6.283); ctx.fill();
+      }
+      const rgc = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * (0.35 + pr * 0.75));
+      rgc.addColorStop(0, 'rgba(255,240,200,' + (a * 0.8) + ')');
+      rgc.addColorStop(0.4, 'rgba(255,140,50,' + (a * 0.5) + ')');
+      rgc.addColorStop(1, 'rgba(180,40,0,0)');
+      ctx.globalAlpha = 1; ctx.fillStyle = rgc;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.35 + pr * 0.75), 0, 6.283); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'thornRing'){
+      // 荆棘甲：绿色尖刺环
+      const pr = 1 - a;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 12; k++) {
+        const ang = k * 0.5236 + pr * 0.4;
+        const d0 = 15, d1 = 15 + 34 * pr;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = k % 2 ? '#7ee0a0' : '#d4ffbc';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(f.x + Math.cos(ang) * d0, f.y + Math.sin(ang) * d0);
+        ctx.lineTo(f.x + Math.cos(ang) * (d1 + 8), f.y + Math.sin(ang) * (d1 + 8));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = a * 0.5; ctx.strokeStyle = '#7ee0a0'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 18 + pr * 30, 0, 6.283); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'timewave'){
+      // 时停：时间波纹 + 表盘刻度
+      const pr = 1 - a;
+      const rr = f.r * pr;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 3; k++) {
+        const rk = Math.max(0, rr - k * 34);
+        ctx.globalAlpha = a * (0.8 - k * 0.2);
+        ctx.strokeStyle = k === 0 ? '#eaf8ff' : '#7fd0ff';
+        ctx.lineWidth = 5.2 - k * 1.2;
+        ctx.beginPath(); ctx.arc(f.x, f.y, rk, 0, 6.283); ctx.stroke();
+      }
+      for (let k = 0; k < 12; k++) {
+        const ang = k * 0.5236;
+        ctx.globalAlpha = a * 0.5; ctx.strokeStyle = '#bfe8ff'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(f.x + Math.cos(ang) * rr * 0.92, f.y + Math.sin(ang) * rr * 0.92);
+        ctx.lineTo(f.x + Math.cos(ang) * rr, f.y + Math.sin(ang) * rr);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'soulGain'){
+      // 灵魂收割：紫魂飞向玩家
+      const pr = 1 - a;
+      const sx = f.x + (f.tx - f.x) * pr;
+      const sy = f.y + (f.ty - f.y) * pr - Math.sin(pr * Math.PI) * 26;
+      ctx.globalCompositeOperation = 'lighter';
+      const rgs = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12);
+      rgs.addColorStop(0, 'rgba(240,225,255,' + a + ')');
+      rgs.addColorStop(0.45, 'rgba(170,120,255,' + (a * 0.8) + ')');
+      rgs.addColorStop(1, 'rgba(110,60,220,0)');
+      ctx.globalAlpha = 1; ctx.fillStyle = rgs;
+      ctx.beginPath(); ctx.arc(sx, sy, 12, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = a * 0.5; ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, 6.283); ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'rift'){
+      // 裂空：旋转紫黑裂隙 + 吸入粒子
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot || 0);
+      ctx.globalCompositeOperation = 'lighter';
+      const rgr = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r);
+      rgr.addColorStop(0, 'rgba(235,210,255,' + a + ')');
+      rgr.addColorStop(0.35, 'rgba(150,80,255,' + (a * 0.75) + ')');
+      rgr.addColorStop(1, 'rgba(60,20,120,0)');
+      ctx.fillStyle = rgr;
+      ctx.beginPath(); ctx.ellipse(0, 0, f.r * 0.55, f.r, 0, 0, 6.283); ctx.fill();
+      for (let k = 0; k < 6; k++) {
+        const ang = k * 1.047 - (f.rot || 0) * 2;
+        const d = f.r * (0.55 + (k % 3) * 0.18);
+        ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#d8b0ff';
+        ctx.beginPath(); ctx.arc(Math.cos(ang) * d * 0.5, Math.sin(ang) * d, 1.8, 0, 6.283); ctx.fill();
+      }
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'sacrifice'){
+      // 献祭：血色火苗上升
+      const pr = 1 - a;
+      ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+      for (let k = 0; k < 6; k++) {
+        const ox = (k - 2.5) * 5.5;
+        const h = 26 + 30 * pr;
+        const y0 = f.y + 8 - pr * 12;
+        const ggs = ctx.createLinearGradient(f.x + ox, y0, f.x + ox, y0 - h);
+        ggs.addColorStop(0, 'rgba(255,110,110,' + a + ')');
+        ggs.addColorStop(0.55, 'rgba(255,50,30,' + (a * 0.75) + ')');
+        ggs.addColorStop(1, 'rgba(160,0,0,0)');
+        ctx.globalAlpha = 1; ctx.strokeStyle = ggs; ctx.lineWidth = 4.6 - Math.abs(k - 2.5) * 0.7;
+        ctx.beginPath(); ctx.moveTo(f.x + ox, y0); ctx.lineTo(f.x + ox + (k - 2.5) * 2.6, y0 - h); ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    } else if(f.t === 'crosshair'){
+      // 猎杀：目标头顶红色准星
+      const pr = 1 - a;
+      const Rc = (f.r || 12) + 12 + pr * 8;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(pr * 2.4);
+      ctx.globalAlpha = a; ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2;
+      for (let k = 0; k < 4; k++) {
+        ctx.rotate(1.5708);
+        ctx.beginPath(); ctx.moveTo(Rc, 0); ctx.lineTo(Rc + 7, 0); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, Rc, 0, 6.283); ctx.stroke();
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    } else if(f.t === 'smoke'){
+      // 幽影：黑紫烟雾散开
+      const pr = 1 - a;
+      for (let k = 0; k < 7; k++) {
+        const ang = k * 0.897 + pr * 1.2;
+        const d = pr * 34 + 4;
+        const rr2 = 9 * (1 - pr * 0.35);
+        const cx2 = f.x + Math.cos(ang) * d, cy2 = f.y + Math.sin(ang) * d;
+        const rgsm = ctx.createRadialGradient(cx2, cy2, 0, cx2, cy2, rr2);
+        rgsm.addColorStop(0, 'rgba(78,56,120,' + (a * 0.8) + ')');
+        rgsm.addColorStop(1, 'rgba(40,20,70,0)');
+        ctx.globalAlpha = 1; ctx.fillStyle = rgsm;
+        ctx.beginPath(); ctx.arc(cx2, cy2, rr2, 0, 6.283); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if(f.t === 'resonance'){
+      // 共鸣：金色音波同心环（层数越多圈越多）
+      const pr = 1 - a;
+      const n = f.n || 1;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < n; k++) {
+        const rr = pr * 20 + 10 + k * 7;
+        ctx.globalAlpha = a * (0.68 - k * 0.09);
+        ctx.strokeStyle = k === n - 1 ? '#fff0b0' : '#ffd75c';
+        ctx.lineWidth = 2.4 - k * 0.3;
+        ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, 6.283); ctx.stroke();
       }
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }

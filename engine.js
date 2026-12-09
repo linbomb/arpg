@@ -2481,8 +2481,11 @@
       }
       if (g.freezeT > 0) continue;   // 传说·时停：全场冻结
       if (e.kx || e.ky) {
-        e.x += e.kx; e.y += e.ky;
-        e.kx *= 0.78; e.ky *= 0.78;
+        // 层主抗击退：位移大幅折扣 + 衰减更快，避免被持续推走
+        const kbMul = e.boss ? 0.18 : 1;
+        e.x += e.kx * kbMul; e.y += e.ky * kbMul;
+        const kbDamp = e.boss ? 0.5 : 0.78;
+        e.kx *= kbDamp; e.ky *= kbDamp;
         if (Math.abs(e.kx) < 0.4) e.kx = 0;
         if (Math.abs(e.ky) < 0.4) e.ky = 0;
       }

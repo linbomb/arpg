@@ -84,6 +84,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 .cd .tg{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
 .cd .tg span{font-size:8.5px;padding:1px 5px;border-radius:7px;border:1px solid #2e2e3a;background:#16161e;color:#9adcff}
 .cd .cmp{font-size:9.5px;text-align:center;margin-top:auto;padding-top:3px}
+.cd .dl{border-top:1px dashed #2a2a36;padding-top:3px;margin-top:1px;display:flex;flex-direction:column;gap:1px}
 #cskip{margin-top:13px;padding:9px 22px;border-radius:9px;border:1px solid #2e2e3a;background:#16161e;color:#a8a8b4;font-size:12px}
 @media (max-width:560px){
   #ccards{flex-direction:column;max-width:320px;gap:7px}
@@ -171,7 +172,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091718"></script>
+<script src="engine.js?v=202612091728"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1281,6 +1282,29 @@ function showChoice(){
     const modTxt = m => `${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}`;
     const main = (it.mods&&it.mods.length) ? modTxt(it.mods[0]) : (it.mech ? '机制装备' : '—');
     const afs = (it.mods||[]).slice(1,4).map(modTxt);
+    // 换装预览：逐项显示增加/减少了什么
+    const pv = E.previewEquip(g, it);
+    const line = (label, bv, av, unit, dg) => {
+      const d = av - bv;
+      if (Math.abs(d) < (dg ? 0.005 : 0.5)) return '';
+      const col = d > 0 ? '#7ee0a0' : '#e08080';
+      const f = v => dg ? v.toFixed(dg) : Math.round(v);
+      return `<div style="display:flex;justify-content:space-between;color:${col};line-height:1.35"><span>${label}</span><span>${f(bv)}→${f(av)} <b>${d>0?'+':''}${f(d)}${unit}</b></span></div>`;
+    };
+    let dl = '';
+    dl += line('攻击', pv.b.atk, pv.a.atk, '', 0);
+    dl += line('生命', pv.b.hp, pv.a.hp, '', 0);
+    dl += line('暴击', pv.b.crit, pv.a.crit, '%', 0);
+    dl += line('暴伤', pv.b.cd, pv.a.cd, '%', 0);
+    dl += line('攻速', 1 / (pv.b.ai || 1), 1 / (pv.a.ai || 1), '/s', 2);
+    dl += line('射程', pv.b.rg, pv.a.rg, '', 0);
+    dl += line('移速', pv.b.sp, pv.a.sp, '', 0);
+    const mname = k => (DATA.MECHANICS[k] || {}).name || k;
+    const sname = k => (DATA.SYNERGY.find(x => x.id === k) || {}).name || k;
+    if (pv.mechGain.length) dl += `<div style="color:#7ee0a0">+${pv.mechGain.map(mname).join(' ')}</div>`;
+    if (pv.mechLoss.length) dl += `<div style="color:#e08080">−${pv.mechLoss.map(mname).join(' ')}</div>`;
+    if (pv.synGain.length) dl += `<div style="color:#9ac0ff">协同 +${pv.synGain.map(sname).join(' ')}</div>`;
+    if (pv.synLoss.length) dl += `<div style="color:#e08080">协同 −${pv.synLoss.map(sname).join(' ')}</div>`;
     return `<div class="cd" data-i="${i}" style="border-color:${it.color}">
       <div class="ch1"><span>${SLOT_LABEL[it.slot]}</span><span style="color:${it.color}">${it.rname}</span></div>
       ${(it.img && ITEM_ICONS[it.img]) ? `<div class="ic has-img"><img src="${ITEM_ICONS[it.img]}" style="width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))"></div>` : `<div class="ic">${it.icon}</div>`}
@@ -1288,6 +1312,7 @@ function showChoice(){
       <div class="mn">${main}</div>
       <div class="af">${afs.join('<br>')}</div>
       <div class="tg">${tg.join('')}</div>
+      <div class="dl" style="font-size:9.5px">${dl || '<div style="color:#555">属性无变化（靠词条/机制生效）</div>'}</div>
       <div class="cmp" style="color:${diff>=0?'#7ee0a0':'#e08080'}">${cur?'替换当前 ':'空槽 '}${diff>=0?'+':''}${diff}</div>
     </div>`;
   }).join('');

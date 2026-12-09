@@ -895,6 +895,31 @@
     for (const k in c) if (c[k] > n) { n = c[k]; best = k; }
     return best;
   }
+  // 预览：把 item 临时装上，对比换装前后的属性 / 机制 / 协同，然后完整还原
+  function previewEquip(g, item) {
+    const slot = item.slot;
+    const old = g.gear[slot];
+    const hpSave = g.player.hp;
+    const snap = () => ({
+      atk: g.player.atk, hp: g.player.maxHp, crit: g.player.crit, cd: g.player.critdmg,
+      ai: g.player.atkInterval, rg: g.player.range, sp: g.player.speed,
+      mc: Object.assign({}, g.mechCounts || {}), syn: new Set(g.syn || [])
+    });
+    const b = snap();
+    g.gear[slot] = item;
+    recalc(g);
+    const a = snap();
+    g.gear[slot] = old;
+    recalc(g);
+    g.player.hp = Math.min(g.player.maxHp, hpSave);
+    const mechGain = [], mechLoss = [];
+    for (const k in a.mc) if ((a.mc[k] || 0) > (b.mc[k] || 0)) mechGain.push(k);
+    for (const k in b.mc) if ((b.mc[k] || 0) > (a.mc[k] || 0)) mechLoss.push(k);
+    const synGain = [...a.syn].filter(x => !b.syn.has(x));
+    const synLoss = [...b.syn].filter(x => !a.syn.has(x));
+    return { b, a, mechGain, mechLoss, synGain, synLoss };
+  }
+
   function hasUnique(g, id) {
     for (const sl of SLOTS) { const it = g.gear[sl]; if (it && it.unique === id) return true; }
     return false;
@@ -1993,7 +2018,7 @@
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
-    makeChoices, chooseItem, skipChoice, UPG_TYPES,
+    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip,
     SLOTS
   };
 });

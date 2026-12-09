@@ -180,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092018"></script>
+<script src="engine.js?v=202612092023"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -235,6 +235,7 @@ addEventListener('mouseup', stickEnd);
 
 let g = null, cam = {x:0,y:0}, shownUp = false, shownClear = false, shownOver = false;
 const ZOOM = 0.78;   // 视野缩放：<1 = 拉远，看到更大范围
+const CAM_UP = 42;   // 镜头在玩家上方偏移（世界单位）：让角色显示在屏幕偏下，多看前方
 let bagSel = null, fuseMode = false, bagPausedBefore = false;
 
 const MCOLOR = {
@@ -767,7 +768,7 @@ function enemyEyes(kind, er){
 function draw(){
   ctx.fillStyle = '#08080a'; ctx.fillRect(0,0,W,H);
   const p = g.player;
-  cam.x += (p.x - cam.x) * 0.22; cam.y += (p.y - cam.y) * 0.22;
+  cam.x += (p.x - cam.x) * 0.22; cam.y += ((p.y - CAM_UP) - cam.y) * 0.22;
   ctx.save();
   let shx = 0, shy = 0;
   if (g.shake > 0.05) {
@@ -1892,7 +1893,7 @@ document.getElementById('charClose').onclick = () => document.getElementById('ch
 /* ---------------- 启动 ---------------- */
 function restart(){
   g = E.newGame((Date.now() ^ (Math.random()*1e9)) >>> 0);
-  cam.x = g.player.x; cam.y = g.player.y;
+  cam.x = g.player.x; cam.y = g.player.y - CAM_UP;
   shownUp = shownClear = shownOver = false;
   lastLogLen = 0;
   document.getElementById('log').innerHTML = '';

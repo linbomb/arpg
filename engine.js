@@ -69,11 +69,11 @@
   /* 机制池：tier 越高越稀有、越强 */
   /* ---- 武器流派：决定攻击形态（核心玩法）---- */
   const WEAPONS = {
-    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:86,  interval:0.52, mult:1.00, desc:'近身扇形连斩，快而稳' },
-    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:100, interval:0.44, mult:0.96, desc:'360° 旋斩，贴脸清场' },
+    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:72,  interval:0.58, mult:1.06, desc:'近身扇形连斩，快而稳' },
+    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:84,  interval:0.48, mult:1.02, desc:'360° 旋斩，贴脸清场' },
     meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:250, interval:1.28, mult:4.60, desc:'天降陨石，大范围重击' },
     swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:230, interval:0.96, mult:1.05, desc:'万剑落下，多段覆盖' },
-    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:300, interval:0.68, mult:0.82, desc:'直线飞刀，穿透成排' },
+    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:270, interval:0.70, mult:0.94, desc:'直线飞刀，穿透成排' },
     lightning: { id:'lightning', name:'雷电', icon:'⚡', range:230, interval:0.60, mult:2.70, desc:'链式闪电，跳 3 目标' }
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
@@ -436,7 +436,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.155,
+    enemyHpGrow: 0.112,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -455,7 +455,7 @@
     baseHp: 100,
     baseCrit: 5,
     baseCritdmg: 150,
-    baseSpeed: 118,
+    baseSpeed: 106,
     baseRange: 78,
     atkInterval: 0.62,
     /* 羁绊：同机制 3 件 → 效果倍率 */

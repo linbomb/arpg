@@ -97,16 +97,16 @@
   /* ---- 机制修饰符：装备只改行为，不改数值 ---- */
   // 词缀池按槽位区分：武器偏攻击形态、护甲偏场地/召唤、饰品偏强化、鞋子偏机动
   const MODS = {
-    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'] },
-    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0, slots:['weapon','boots'] },
-    split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'] },
-    chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'] },
-    pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'] },
-    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0, slots:['weapon','armor'] },
-    rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0, slots:['weapon','ring','boots'] },
-    summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6, slots:['armor','ring'] },
-    mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8, slots:['armor','boots'] },
-    duration:    { name:'持续时间', icon:'⏳', unit:'秒', min:1, max:3, w:0.7, slots:['armor','boots','ring'] }
+    projectiles: { name:'投射物',   icon:'✚', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'], desc:'每次攻击额外发射 1 个投射物，等于输出翻倍（最强词条）' },
+    range:       { name:'攻击范围', icon:'◎', unit:'%', min:15, max:40, w:1.0, slots:['weapon','boots'], desc:'攻击距离与命中半径按百分比扩大，站得远、打得广' },
+    split:       { name:'分裂目标', icon:'⑂', unit:'',  min:1, max:2, w:1.1, slots:['weapon','ring'], desc:'每次攻击额外命中 1 个附近目标（60% 伤害）' },
+    chain:       { name:'弹射次数', icon:'⚡', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'], desc:'攻击在敌人之间多弹射 1 次，每跳伤害递减 12%' },
+    pierce:      { name:'穿透层数', icon:'➤', unit:'',  min:1, max:2, w:1.0, slots:['weapon','ring'], desc:'沿攻击方向多穿透 1 个敌人（70% 伤害），直线清场' },
+    aoe:         { name:'爆炸范围', icon:'✹', unit:'%', min:20, max:55, w:1.0, slots:['weapon','armor'], desc:'所有范围类效果（爆炸/旋风/分裂扩散）半径扩大' },
+    rate:        { name:'攻击频率', icon:'⏱', unit:'%', min:12, max:28, w:1.0, slots:['weapon','ring','boots'], desc:'攻击间隔缩短，出手更快' },
+    summon:      { name:'召唤数量', icon:'☠', unit:'',  min:1, max:1, w:0.6, slots:['armor','ring'], desc:'多召唤 1 个仆从，自动攻击附近敌人' },
+    mine:        { name:'地雷数量', icon:'◉', unit:'',  min:1, max:2, w:0.8, slots:['armor','boots'], desc:'每次布雷多放 1 颗地雷，踩中范围爆炸' },
+    duration:    { name:'持续时间', icon:'⏳', unit:'秒', min:1, max:3, w:0.7, slots:['armor','boots','ring'], desc:'召唤物 / 地雷 / 增益效果的存续时间延长' }
   };
   const MOD_IDS = Object.keys(MODS);
 
@@ -393,18 +393,43 @@
       { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 175, width: 36, mult: 0.65 },
       { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 60, width: 44, mult: 1.3 },
       { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 150, width: 40, mult: 0.8 }
+    ],
+    // ---- 远程/法术武器专属技能组 ----
+    '长弓': [
+      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 200, width: 26, mult: 0.7 },
+      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5 },
+      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 70, hits: 4, mult: 0.45 }
+    ],
+    '火枪': [
+      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1 },
+      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38 },
+      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 220, width: 22, mult: 1.5 }
+    ],
+    '法杖': [
+      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 48, mult: 0.8 },
+      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 84, mult: 0.5, slow: 1.6 },
+      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 190, width: 28, mult: 1.5 }
+    ],
+    '飞刀': [
+      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5 },
+      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4 },
+      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 90, hits: 4, mult: 0.4 }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
   const FX_SKILL = { thrust: '短剑', heavy: '战斧', twin: '匕首', pierce: '长枪' };
+  const KIND_SKILL = { staff: '法杖', bow: '长弓', gun: '火枪', throw: '飞刀' };
   for (const b of BASES) {
-    if (b.slot === 'weapon' && b.fx && !WEAPON_SKILL[b.name]) WEAPON_SKILL[b.name] = WEAPON_SKILL[FX_SKILL[b.fx]];
+    if (b.slot !== 'weapon' || !b.fx) continue;
+    if (WEAPON_SKILL[b.name]) continue;
+    const byKind = KIND_SKILL[WEAPON_KIND[b.img]];
+    WEAPON_SKILL[b.name] = WEAPON_SKILL[byKind] || WEAPON_SKILL[FX_SKILL[b.fx]];
   }
   const WEAPON_DEFAULT = '短剑';
   function weaponSkills(g) {
     const w = g.gear && g.gear.weapon;
-    const key = (w && (FX_SKILL[w.fx] || w.base)) || WEAPON_DEFAULT;
-    return WEAPON_SKILL[key] || WEAPON_SKILL[WEAPON_DEFAULT];
+    const key = (w && (w.base || w.name)) || WEAPON_DEFAULT;
+    return WEAPON_SKILL[key] || WEAPON_SKILL[FX_SKILL[w && w.fx]] || WEAPON_SKILL[WEAPON_DEFAULT];
   }
 
   const TUNE = {
@@ -1358,6 +1383,150 @@
         }
         pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.2, max: 0.2 });
       }
+    /* ---- 远程 / 法术武器技能 ---- */
+    } else if (sk.id === 'pierceArrow') {
+      // 长弓·贯穿箭：一条直线穿透
+      const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        const rx = e.x - p.x, ry = e.y - p.y;
+        const proj = rx * fx + ry * fy;
+        if (proj < 0 || proj > sk.len) continue;
+        if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#ffe0a0', life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#ffd890', c2: '#fff4d0', life: 0.17, max: 0.17, big: true });
+    } else if (sk.id === 'tripleShot') {
+      // 长弓·三连射：三支扇形箭
+      for (let k = -1; k <= 1; k++) {
+        const ang = p.face + k * 0.24;
+        const fx = Math.cos(ang), fy = Math.sin(ang);
+        for (const e of g.enemies.slice()) {
+          if (!e || e.hp <= 0) continue;
+          const rx = e.x - p.x, ry = e.y - p.y;
+          const proj = rx * fx + ry * fy;
+          if (proj < 0 || proj > 190) continue;
+          if (Math.abs(rx * fy - ry * fx) > 15 + e.r * 0.5) continue;
+          dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+        }
+        pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * 190, y1: p.y + fy * 190, c: '#ffd890', c2: '#fff4d0', life: 0.18, max: 0.18 });
+      }
+    } else if (sk.id === 'arrowRain') {
+      // 长弓·箭雨：目标周围落下 4 波箭
+      for (let i = 0; i < sk.hits; i++) {
+        const ox = near.x + (g.rng() - 0.5) * sk.radius * 1.5;
+        const oy = near.y + (g.rng() - 0.5) * sk.radius * 1.5;
+        for (const e of g.enemies) {
+          if (!e || e.hp <= 0) continue;
+          if (Math.hypot(e.x - ox, e.y - oy) > 30 + e.r) continue;
+          dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 });
+        }
+        pushFx(g, { t: 'swordRain', x: ox, y: oy, r: 30, arrow: true, life: 0.3, max: 0.3 });
+      }
+    } else if (sk.id === 'headshot') {
+      // 火枪·爆头：单发超高倍率 + 强击退
+      if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: true });
+      const dd = Math.max(1, dist(near, p));
+      near.kx += (near.x - p.x) / dd * 14;
+      near.ky += (near.y - p.y) / dd * 14;
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: near.x, y2: near.y, color: '#ffe8b0', life: 0.14, max: 0.14 });
+      pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#fff0c0', life: 0.26, max: 0.26, r: near.r * 3 });
+      pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 8, txt: '爆头', color: '#ffd75c', life: 0.7, max: 0.7 });
+    } else if (sk.id === 'scatter') {
+      // 火枪·散弹：5 发锥形，近距离全中
+      for (let k = -2; k <= 2; k++) {
+        const ang = p.face + k * 0.16;
+        const fx = Math.cos(ang), fy = Math.sin(ang);
+        for (const e of g.enemies.slice()) {
+          if (!e || e.hp <= 0) continue;
+          const rx = e.x - p.x, ry = e.y - p.y;
+          const proj = rx * fx + ry * fy;
+          if (proj < 0 || proj > 110) continue;
+          if (Math.abs(rx * fy - ry * fx) > 13 + e.r * 0.5) continue;
+          dealDamage(g, e, dmg * sk.mult, { crit: false });
+        }
+        pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * 110, y1: p.y + fy * 110, c: '#ffc070', c2: '#ffe8b0', life: 0.11, max: 0.11 });
+      }
+    } else if (sk.id === 'apRound') {
+      // 火枪·穿甲弹：高速穿透，伤害不衰减
+      const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        const rx = e.x - p.x, ry = e.y - p.y;
+        const proj = rx * fx + ry * fy;
+        if (proj < 0 || proj > sk.len) continue;
+        if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#ffd08a', life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#ffc070', c2: '#ffe8b0', life: 0.2, max: 0.2, big: true });
+    } else if (sk.id === 'fireball') {
+      // 法杖·火球：落点小范围爆炸
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        if (dist(e, near) > sk.radius + e.r) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'meteor', x: near.x, y: near.y, r: sk.radius, life: 0.32, max: 0.32 });
+      pushFx(g, { t: 'bolt', kd: 'staff', x0: p.x, y0: p.y, x1: near.x, y1: near.y, c: '#ffb070', c2: '#ffe0b0', life: 0.14, max: 0.14 });
+    } else if (sk.id === 'frostNova') {
+      // 法杖·冰霜新星：自身周围冻结减速
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        if (dist(e, p) > sk.radius + e.r) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: false });
+        e.slowT = Math.max(e.slowT || 0, sk.slow);
+      }
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#8fd8ff', life: 0.42, max: 0.42, r: sk.radius });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0f8ff', life: 0.3, max: 0.3, r: sk.radius * 0.62 });
+    } else if (sk.id === 'arcaneBeam') {
+      // 法杖·奥术洪流：直线贯穿
+      const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        const rx = e.x - p.x, ry = e.y - p.y;
+        const proj = rx * fx + ry * fy;
+        if (proj < 0 || proj > sk.len) continue;
+        if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
+        dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
+      }
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#c0a8ff', life: 0.24, max: 0.24 });
+      pushFx(g, { t: 'bolt', kd: 'staff', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#c0a8ff', c2: '#f0e8ff', life: 0.22, max: 0.22, big: true });
+    } else if (sk.id === 'fanBlades') {
+      // 飞刀·刀扇：扇形 5 刀
+      for (let k = 0; k < sk.n; k++) {
+        const ang = p.face + (k - (sk.n - 1) / 2) * 0.2;
+        const fx = Math.cos(ang), fy = Math.sin(ang);
+        for (const e of g.enemies.slice()) {
+          if (!e || e.hp <= 0) continue;
+          const rx = e.x - p.x, ry = e.y - p.y;
+          const proj = rx * fx + ry * fy;
+          if (proj < 0 || proj > 170) continue;
+          if (Math.abs(rx * fy - ry * fx) > 16 + e.r * 0.5) continue;
+          dealDamage(g, e, dmg * sk.mult, { crit: false });
+        }
+        pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang, dist: 170, life: 0.24, max: 0.24 });
+      }
+    } else if (sk.id === 'poisonDart') {
+      // 飞刀·毒镖：命中并中毒
+      if (near.hp > 0) {
+        dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
+        near.poisonT = sk.dur;
+        near.poisonDmg = Math.max(1, dmg * sk.mult * 0.55);
+        near.poisonTick = 0;
+      }
+      pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
+    } else if (sk.id === 'bladeStorm') {
+      // 飞刀·飞刀风暴：环身多段
+      for (const e of g.enemies.slice()) {
+        if (!e || e.hp <= 0) continue;
+        if (dist(e, p) > sk.radius + e.r) continue;
+        for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
+      }
+      for (let i = 0; i < 8; i++) pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: i * 0.785, dist: sk.radius * 0.9, life: 0.26, max: 0.26 });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#a8ffd0', life: 0.34, max: 0.34, r: sk.radius });
     }
   }
 

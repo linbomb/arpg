@@ -45,6 +45,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #bonds{position:absolute;top:64px;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:0 8px;pointer-events:auto}
 #bonds .bd{cursor:pointer;transition:transform .1s}
 #bonds .bd:active{transform:scale(.94)}
+.mchip{cursor:pointer;border-bottom:1px dotted #4a4a5a}
+.mchip:active{opacity:.7}
 #efftip{position:absolute;left:50%;transform:translateX(-50%);bottom:100px;max-width:300px;background:#12121a;border:1px solid #33334a;border-radius:9px;padding:10px 12px;font-size:11.5px;color:#d8d8e0;line-height:1.55;display:none;z-index:60;pointer-events:none;box-shadow:0 8px 24px #000c}
 #efftip b{color:#ffd75c}
 .bd{font-size:9.5px;padding:2px 7px;border-radius:9px;background:rgba(14,14,18,.85);border:1px solid #24242c;color:#6a6a76;white-space:nowrap}
@@ -178,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091940"></script>
+<script src="engine.js?v=202612091948"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1396,7 +1398,11 @@ function showChoice(){
     const tg = [];
     if(wpn) tg.push(`<span style="color:#ffb050;border-color:#7a4a1a">${wpn.icon} ${wpn.name}</span>`);
     if(it.wmod && DATA.WEAPON_MODS[it.wmod]) { const wm = DATA.WEAPON_MODS[it.wmod]; tg.push(`<span style="color:#5ce08a;border-color:#1e5a3a">${wm.icon} ${wm.name}</span>`); }
-    if(mech) tg.push(`<span>${mech.icon} ${mech.name}</span>`);
+    if(mech) {
+      const costTxt = mech.cost ? Object.keys(mech.cost).map(k => ({atk:'攻击',aspeed:'攻速',hp:'生命',range:'射程',speed:'移速',crit:'暴击'}[k]||k) + ' ' + mech.cost[k] + '%').join('、') : '';
+      const mTip = String(`<b>${mech.icon} ${mech.name}</b><br>${mech.desc || ''}${costTxt ? '<br><span style="color:#e08080">代价：' + costTxt + '</span>' : ''}<br><span style="color:#8a8a96">${mech.up ? '强化：' + mech.up.desc : ''}</span>`).replace(/"/g, '&quot;');
+      tg.push(`<span class="mchip" data-tip="${mTip}">${mech.icon} ${mech.name}</span>`);
+    }
     // 跨流派冲突提示
     if (it.mech && E.MECH_CLASS && E.MECH_CONFLICT) {
       const foes = E.MECH_CONFLICT[E.MECH_CLASS[it.mech]] || [];
@@ -1424,7 +1430,12 @@ function showChoice(){
     }
     const modTxt = m => `${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}`;
     const main = (it.mods&&it.mods.length) ? modTxt(it.mods[0]) : (it.mech ? '机制装备' : '—');
-    const afs = (it.mods||[]).slice(1,4).map(modTxt);
+    const modChip = m => {
+      const D = DATA.MODS[m.k] || {};
+      const tip = String(`<b>${D.name || m.k} +${m.v}${D.unit || ''}</b><br>${D.desc || '机制修饰词条'}`).replace(/"/g, '&quot;');
+      return `<span class="mchip" data-tip="${tip}">${D.name || m.k} +${m.v}${D.unit || ''}</span>`;
+    };
+    const afs = (it.mods || []).slice(1, 4).map(modChip);
     // 换装预览：逐项显示增加/减少了什么
     const pv = E.previewEquip(g, it);
     const line = (label, bv, av, unit, dg) => {
@@ -1663,7 +1674,11 @@ function renderSlot(){
       if(bagSel === i) cls += ' sel';
       if(fuseMode && bagSel !== null && bagSel !== i) cls += ' fuse';
       const M = MECH(it.mech);
-      const sc = (it.mods||[]).map(m => `<div class="af">${(DATA.MODS[m.k]||{}).name||m.k} +${m.v}${(DATA.MODS[m.k]||{}).unit||''}</div>`).join('');
+      const sc = (it.mods||[]).map(m => {
+        const D = DATA.MODS[m.k] || {};
+        const tip = String(`<b>${D.name || m.k} +${m.v}${D.unit || ''}</b><br>${D.desc || '机制修饰词条'}`).replace(/"/g, '&quot;');
+        return `<div class="af"><span class="mchip" data-tip="${tip}">${D.name || m.k} +${m.v}${D.unit || ''}</span></div>`;
+      }).join('');
       // 与当前装备对比
       let df = '';
       const cur = g.gear[curSlot];
@@ -1882,8 +1897,8 @@ function restart(){
 restart();
 
 /* 血条下方效果标签：点击查看说明 */
-document.getElementById('bonds').addEventListener('click', function (e) {
-  const el = e.target.closest ? e.target.closest('.bd') : null;
+document.addEventListener('click', function (e) {
+  const el = e.target.closest ? e.target.closest('[data-tip]') : null;
   if (!el || !el.dataset.tip) return;
   const t = document.getElementById('efftip');
   t.innerHTML = el.dataset.tip;

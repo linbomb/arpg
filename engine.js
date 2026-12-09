@@ -395,11 +395,11 @@
   ];
 
   const EKINDS = [
-    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 152, r: 7,  color: '#d4703a', xp: 1 },
-    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 82, r: 13, color: '#6a7a4a', xp: 2 },
-    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 132, r: 10, color: '#7a4a6a', xp: 2 },
-    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 62, r: 17, color: '#6a5a4a', xp: 4 },
-    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 112, r: 12, color: '#4a6a7a', xp: 3 }
+    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 118, r: 7,  color: '#d4703a', xp: 1 },
+    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 78, r: 13, color: '#6a7a4a', xp: 2 },
+    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 106, r: 10, color: '#7a4a6a', xp: 2 },
+    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 60, r: 17, color: '#6a5a4a', xp: 4 },
+    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 96, r: 12, color: '#4a6a7a', xp: 3 }
   ];
 
 
@@ -470,7 +470,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.132,
+    enemyHpGrow: 0.148,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -1830,7 +1830,7 @@
       x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, sight: 300 + g.rng() * 90,
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
-      speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
+      speed: k.speed * (d <= 3 ? 0.82 : 1), r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.25
     });
   }
@@ -1846,7 +1846,7 @@
   function spawnWave(g) {
     const d = g.depth;
     const maxIdx = Math.min(EKINDS.length - 1, Math.floor(d / 3));
-    const n = (d <= 3 ? 3 : 5) + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0);   // 前 3 层每波少 2 只
+    const n = d <= 3 ? (2 + (g.rng() < 0.45 ? 1 : 0)) : (5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0));   // 前 3 层每波仅 2~3 只
     const baseAng = g.rng() * Math.PI * 2;
     // 前几层全是虫群，后面混编
     const swarmChance = d <= 2 ? 0.85 : (d <= 6 ? 0.5 : 0.3);
@@ -1900,7 +1900,7 @@
     const cap = (g.depth <= 3 ? 24 : TUNE.enemyCapBase) + g.depth * TUNE.enemyCapPerDepth;   // 前 3 层同屏上限压到 24+层数×10
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
       g.spawnTimer = g.depth <= 3
-        ? Math.max(0.55, 0.45 + g.depth * 0.05)      // 前 3 层放慢刷怪（0.50/0.55/0.60s）
+        ? 0.85 + g.depth * 0.08                      // 前 3 层慢刷：0.93 / 1.01 / 1.09s
         : Math.max(0.40, 0.18 + g.depth * 0.024);
       spawnWave(g);
     }

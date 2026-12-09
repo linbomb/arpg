@@ -470,7 +470,7 @@
     killsPerStage: 41,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.162,
+    enemyHpGrow: 0.185,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -512,7 +512,7 @@
   const EXEC = {
     split(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target)
+      const others = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target && inViewOf(g, e))
         .sort((a, b) => dist(a, g.player) - dist(b, g.player));
       const n = (g.awake === 'split' ? 4 : 2) + (ctx.bonus || 0) + (g.up.master === 'bomber' ? 3 : 0);
       const mutSplit = g.mut && g.mut.has('split') && !ctx.mutLv;
@@ -542,7 +542,7 @@
           const d = dist(e, cur);
           if (d < nd) { nd = d; next = e; }
         }
-        if (!next || nd > 260) break;
+        if (!next || nd > 260 || !inViewOf(g, next, 40)) break;
         hit.add(next);
         dealDamage(g, next, dmg * ctx.power);
         pushFx(g, { t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
@@ -1849,6 +1849,13 @@
     if (v && v.hw > 0) return v;
     return { hw: 308, up: 619, down: 535 };   // 480x900 + ZOOM0.78 的默认值
   }
+  // 敌人是否在玩家视野内（含余量）：所有"范围外伤害"都只作用于视野内目标
+  function inViewOf(g, e, pad) {
+    const v = viewOf(g), p = g.player, pd = pad || 60;
+    if (!e) return false;
+    const dx = Math.abs(e.x - p.x), dy = e.y - p.y;
+    return dx < v.hw + pd && dy < v.down + pd && dy > -(v.up + pd);
+  }
   // 沿角度 ang 刚好离开视野的最小距离
   function offscreenDist(g, ang, extra) {
     const v = viewOf(g);
@@ -1915,11 +1922,11 @@
 
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
-    const cap = (g.depth <= 3 ? 24 : TUNE.enemyCapBase) + g.depth * TUNE.enemyCapPerDepth;   // 前 3 层同屏上限压到 24+层数×10
+    const cap = (g.depth <= 3 ? 24 : 115) + g.depth * 8;   // 怪慢→靠数量包围：4 层起上限 115+层数×8
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
       g.spawnTimer = g.depth <= 3
         ? 0.85 + g.depth * 0.08                      // 前 3 层慢刷：0.93 / 1.01 / 1.09s
-        : Math.max(0.32, 0.14 + g.depth * 0.020);
+        : Math.max(0.26, 0.13 + g.depth * 0.016);    // 4 层起刷得更密（怪慢，靠数量包围）
       spawnWave(g);
     }
 
@@ -2004,7 +2011,11 @@
     if (hasUnique(g, 'meteorlord')) {
       g._mlCd = (g._mlCd === undefined ? 4 : g._mlCd) - dt;
       if (g._mlCd <= 0 && g.enemies.length) {
-        const tgt = nearestEnemy(g);
+        let tgt = null, td2 = 1e9;
+        for (const e of g.enemies) {
+          if (!e || e.hp <= 0 || !inViewOf(g, e)) continue;
+          const d2 = dist(e, p); if (d2 < td2) { td2 = d2; tgt = e; }
+        }
         if (tgt) {
           g._mlCd = 5;
           const R = 130;
@@ -2042,7 +2053,7 @@
       if (g._riftCd <= 0 && g.enemies.length) {
         let best = null, bestN = 0;
         for (const e of g.enemies) {
-          if (!e || e.hp <= 0) continue;
+          if (!e || e.hp <= 0 || !inViewOf(g, e)) continue;
           let n = 0;
           for (const e2 of g.enemies) if (e2 && e2.hp > 0 && Math.hypot(e2.x - e.x, e2.y - e.y) <= 90) n++;
           if (n > bestN) { bestN = n; best = e; }
@@ -2199,7 +2210,7 @@
         + (g.weapon === 'lightning' ? 0 : (g.mods.chain || 0))
         + (g.weapon === 'slash' ? (g.mods.projectiles || 0) : 0);
       if (es > 0) {
-        const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e))
+        const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e) && inViewOf(g, e))
           .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, es);
         for (const e of cand) targets.push({ e, mult: 0.6 });
       }
@@ -2380,7 +2391,7 @@
         g.summons.splice(i, 1); continue;
       }
       let tgt = null, td = 1e9;
-      for (const e of g.enemies) { const d = dist(e, s); if (d < td) { td = d; tgt = e; } }
+      for (const e of g.enemies) { if (!inViewOf(g, e)) continue; const d = dist(e, s); if (d < td) { td = d; tgt = e; } }
       if (!tgt) continue;
       if (td > 30) { s.x += (tgt.x - s.x) / td * 110 * dt; s.y += (tgt.y - s.y) / td * 110 * dt; }
       s.cd -= dt;

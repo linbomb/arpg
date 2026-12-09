@@ -163,7 +163,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612090951"></script>
+<script src="engine.js?v=202612091230"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -214,6 +214,7 @@ addEventListener('mousemove', e => stickMove(e.clientX, e.clientY));
 addEventListener('mouseup', stickEnd);
 
 let g = null, cam = {x:0,y:0}, shownUp = false, shownClear = false, shownOver = false;
+const ZOOM = 0.78;   // 视野缩放：<1 = 拉远，看到更大范围
 let bagSel = null, fuseMode = false, bagPausedBefore = false;
 
 const MCOLOR = {
@@ -473,11 +474,13 @@ function draw(){
     shx = (Math.random() - 0.5) * a;
     shy = (Math.random() - 0.5) * a;
   }
-  ctx.translate(W/2 - cam.x + shx, H/2 - cam.y + shy);
+  const VIEW_W = W / ZOOM, VIEW_H = H / ZOOM;
+  ctx.scale(ZOOM, ZOOM);
+  ctx.translate(VIEW_W/2 - cam.x + shx, VIEW_H/2 - cam.y + shy);
 
   const G = 120;
-  const x0 = Math.floor((cam.x - W/2)/G)-1, x1 = Math.ceil((cam.x + W/2)/G)+1;
-  const y0 = Math.floor((cam.y - H/2)/G)-1, y1 = Math.ceil((cam.y + H/2)/G)+1;
+  const x0 = Math.floor((cam.x - VIEW_W/2)/G)-1, x1 = Math.ceil((cam.x + VIEW_W/2)/G)+1;
+  const y0 = Math.floor((cam.y - VIEW_H/2)/G)-1, y1 = Math.ceil((cam.y + VIEW_H/2)/G)+1;
 
   for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
     ctx.fillStyle = ((gx+gy)&1) ? '#0a0a0d' : '#0d0d11';

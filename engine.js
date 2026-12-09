@@ -1955,7 +1955,7 @@
     }
 
     /* --- 移动：最近敌人 / 掉落物 --- */
-    const near = nearestEnemy(g);
+    const near = nearestEnemyInView(g);
     let drop = null, ddist = 1e9;
     for (const d of g.drops) { const t = dist(d, p); if (t < ddist) { ddist = t; drop = d; } }
     let target = near, goDrop = false;
@@ -2490,6 +2490,17 @@
     let near = null, nd = 1e9;
     for (const e of g.enemies) {
       if (e.hp <= 0) continue;
+      const d = dist(e, g.player);
+      if (d < nd) { nd = d; near = e; }
+    }
+    return near;
+  }
+
+  // 视野内最近的敌人：玩家自动移动/攻击只针对看得见的目标（不会跑去追屏幕外的怪）
+  function nearestEnemyInView(g) {
+    let near = null, nd = 1e9;
+    for (const e of g.enemies) {
+      if (e.hp <= 0 || !inViewOf(g, e)) continue;
       const d = dist(e, g.player);
       if (d < nd) { nd = d; near = e; }
     }

@@ -308,6 +308,15 @@ function playerMotion(ap){
 }
 
 /* ---------------- 手持武器：随攻击动画从后摆劈到前方 ---------------- */
+/* 手持武器贴图：直接用装备图标，保证与背包/装备栏一致 */
+const WEAPON_IMG = {};
+function weaponImg(key){
+  if (!key || typeof ITEM_ICONS === 'undefined' || !ITEM_ICONS[key]) return null;
+  let im = WEAPON_IMG[key];
+  if (!im) { im = new Image(); im.src = ITEM_ICONS[key]; WEAPON_IMG[key] = im; }
+  return (im.complete && im.naturalWidth) ? im : null;
+}
+
 function drawWeaponBody(w, p, ghost){
   const L = p.r * (w.shape === 'pierce' ? 3.3 : w.shape === 'heavy' ? 3.1 : 2.7);
   const dark = '#0d0d14';
@@ -368,17 +377,45 @@ function drawWeaponBody(w, p, ghost){
 
 function drawHeldWeapon(p, ap){
   const w = weaponFx();
+  const it = g && g.gear && g.gear.weapon;
+  const img = weaponImg(it && it.img);
   const attacking = ap > 0.001;
-  const sw = attacking ? 1 - ap : 1;      // 0 → 1（atkAnim 递减，所以 1-ap 是挥砍进度）
-  let ang;
-  if (g.up.whirl && attacking)      ang = -1.2 + sw * 6.0;
-  else if (g.up.sweep && attacking) ang = -1.35 + sw * 2.7;
-  else if (attacking)               ang = -1.5 + sw * 2.35 + Math.sin(sw * Math.PI) * 0.12;
-  else                              ang = -0.55 + Math.sin(g.time * 2.6) * 0.05;
+  const sw = attacking ? 1 - ap : 1;
 
+  // 基准姿态：图标多为斜放，静止时斜持在身前
+  const base = -0.45;
+  let ang;
+  if (g.up.whirl && attacking)      ang = -1.3 + sw * 6.0;
+  else if (g.up.sweep && attacking) ang = base - 0.85 + sw * 2.0;
+  else if (attacking)               ang = base - 0.75 + sw * 1.45;
+  else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
+
+  const gx = p.r * 0.80, gy = p.r * 0.22;
   ctx.save();
-  ctx.translate(p.r * 0.72, p.r * 0.30);
-  // 挥砍残影：3 层递减透明度的滞后姿态
+  ctx.translate(gx, gy);
+
+  if (img) {
+    const S = p.r * 2.75;
+    const ox = -S * 0.42, oy = -S * 0.58;
+    if (attacking && ap > 0.08) {
+      const lag = w.shape === 'heavy' ? 0.30 : 0.22;
+      for (let i = 3; i >= 1; i--) {
+        ctx.save(); ctx.rotate(ang - i * lag);
+        ctx.globalAlpha = 0.08 + 0.07 * (3 - i);
+        ctx.drawImage(img, ox, oy, S, S);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.rotate(ang);
+    if (!attacking) { ctx.shadowColor = w.trail; ctx.shadowBlur = 4; }
+    ctx.drawImage(img, ox, oy, S, S);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+    return;
+  }
+
+  // 兜底：无图标时用几何形状
   if (attacking && ap > 0.08) {
     const lag = w.shape === 'heavy' ? 0.34 : 0.24;
     for (let i = 3; i >= 1; i--) {
@@ -390,7 +427,6 @@ function drawHeldWeapon(p, ap){
     ctx.globalAlpha = 1;
   }
   ctx.rotate(ang);
-  // 武器微光
   if (!attacking) { ctx.shadowColor = w.trail; ctx.shadowBlur = 5; }
   drawWeaponBody(w, p, false);
   ctx.shadowBlur = 0;
@@ -906,7 +942,7 @@ function showChoice(){
   const el = document.getElementById('choice');
   if(key === choiceKey){ el.classList.add('show'); return; }
   choiceKey = key;
-  document.getElementById('ctitle').textContent = `深度 ${g.depth} · 选择一件装备`;
+  document.getElementById('ctitle').textContent = `深度 ${g.depth} · 选择装备或淬炼`;
   {
     const pp = g.player, mc = g.mechCounts || {};
     const mechLine = Object.keys(mc).filter(k => mc[k] > 0)
@@ -922,6 +958,17 @@ function showChoice(){
       `<div class="mechline">${wNow ? wNow.icon + wNow.name + ' · ' : ''}${mechLine || '尚无机制'}</div>`;
   }
   document.getElementById('ccards').innerHTML = g.choices.map((it, i) => {
+    if (it.kind === 'upg') {
+      return `<div class="cd" data-i="${i}" style="border-color:${it.color}">
+      <div class="ch1"><span>淬炼</span><span style="color:${it.color}">${it.lvl}/${it.max}</span></div>
+      <div class="ic" style="color:${it.color}">${it.icon}</div>
+      <div class="nm" style="color:${it.color}">${it.name}</div>
+      <div class="mn">${it.desc}</div>
+      <div class="af">升级后 ${it.lvl + 1}/${it.max}</div>
+      <div class="tg"><span style="color:${it.color}">强化 · 不换装</span></div>
+      <div class="cmp" style="color:#7ee0a0">永久生效</div>
+    </div>`;
+    }
     const cur = g.gear[it.slot];
     const diff = Math.round(E.itemScore(it, g) - (cur ? E.itemScore(cur, g) : 0));
     const mech = it.mech ? DATA.MECHANICS[it.mech] : null;

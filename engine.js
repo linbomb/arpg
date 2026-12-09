@@ -370,7 +370,7 @@
     killsPerStage: 72,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.236,
+    enemyHpGrow: 0.248,
     enemyAtkGrow: 0.095,
     enemyCapBase: 42,
     enemyCapPerDepth: 6,
@@ -650,6 +650,15 @@
     };
   }
 
+  /* ---- 淬炼（三选一里的强化选项）：不换装，永久提升一个维度，有上限 ---- */
+  const UPG_TYPES = [
+    { key: 'atk',       name: '锋锐', icon: '⚔', desc: '攻击 +9%',      max: 6, color: '#ff9a5c' },
+    { key: 'hp',        name: '坚韧', icon: '❤', desc: '最大生命 +14%', max: 6, color: '#7ee0a0' },
+    { key: 'crit',      name: '精准', icon: '✦', desc: '暴击率 +4%',    max: 5, color: '#ffd75c' },
+    { key: 'aspeed',    name: '疾风', icon: '⚡', desc: '攻速 +7%',      max: 5, color: '#8ad0ff' },
+    { key: 'mechBoost', name: '共鸣', icon: '◈', desc: '机制效果 +12%', max: 4, color: '#c78aff' }
+  ];
+
   /* ---- 肉鸽三选一：每层通关后从 3 件候选里挑 1 件 ---- */
   function rollChoiceRarity(g) {
     const d = g.depth, r = g.rng();
@@ -676,6 +685,16 @@
       const slot = slots[i % slots.length];
       const ri = mode === 'start' ? 1 : rollChoiceRarity(g);
       let it;
+      // 第三张有 55% 概率变成「淬炼」：不换装、永久强化一个维度（有上限，满了不再出现）
+      if (i === 2 && mode !== 'start' && g.rng() < 0.55) {
+        const avail = UPG_TYPES.filter(u => (g.up[u.key] || 0) < u.max);
+        if (avail.length) {
+          const u = avail[Math.floor(g.rng() * avail.length)];
+          out.push({ kind: 'upg', key: u.key, name: u.name, icon: u.icon, desc: u.desc,
+                     lvl: (g.up[u.key] || 0), max: u.max, color: u.color, slot: null });
+          continue;
+        }
+      }
       if (i === 0) {
         // 机制向：补已有流派机制；开局给随机机制做起点
         it = makeItem(g, g.depth, slot, Math.max(1, ri), bm, { forceMech: !!bm, randomMech: !bm });
@@ -696,6 +715,15 @@
     if (!g.choices) return false;
     const it = g.choices[idx];
     if (!it) return false;
+    if (it.kind === 'upg') {
+      const cur = g.up[it.key] || 0;
+      if (cur >= it.max) return false;
+      g.up[it.key] = cur + 1;
+      g.choices = null; g.choosing = false; g.paused = false;
+      recalc(g);
+      addLog(g, `淬炼 ${it.name} ${g.up[it.key]}/${it.max}（${it.desc}）`);
+      return true;
+    }
     const old = g.gear[it.slot];
     g.gear[it.slot] = it;
     g.choices = null; g.choosing = false; g.paused = false;
@@ -886,6 +914,11 @@
     if (hasUnique(g, 'greed')) { hp *= 0.85; aspeed += 30; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
     if (u.master) atk *= 1.55;   // 流派精通：额外 +55% 攻击
+    // 淬炼强化（上限见 UPG_TYPES）
+    if (g.up.atk) atk *= 1 + g.up.atk * 0.09;
+    if (g.up.hp) hp *= 1 + g.up.hp * 0.14;
+    if (g.up.crit) crit += g.up.crit * 4;
+    if (g.up.aspeed) aspeed += g.up.aspeed * 7;
     // 共鸣全局加成
     g.bonds = activeBonds(g.gear);
     let atkMult = 1;
@@ -1217,7 +1250,7 @@
       const bond = bondMult(g.gear, it.mech);
       const tm = TRIG_MOD[trigger] || 1;
       const cp = mechClassPenalty(g, it.mech);
-      fn(g, { target, dmg: baseDmg * tm * cp, power: (it.power || 1) * bond * cp, crit: !!crit, bonus: 0 });
+      fn(g, { target, dmg: baseDmg * tm * cp, power: (it.power || 1) * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
     }
   }
 
@@ -1829,7 +1862,7 @@
     mulberry32, clamp,
     newGame, step, recalc, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier,
-    makeChoices, chooseItem, skipChoice,
+    makeChoices, chooseItem, skipChoice, UPG_TYPES,
     SLOTS
   };
 });

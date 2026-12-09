@@ -205,6 +205,15 @@ function chooseByStrategy(g, mode) {
   let bi = -1, bs = -1e9;
   for (let i = 0; i < cs.length; i++) {
     const it = cs[i];
+    if (it.kind === 'upg') {
+      // 淬炼不占槽位、不破坏 build，等效收益按维度打分（机制强化对成型 build 更值钱）
+      const w = { atk: 9, hp: 14, crit: 12, aspeed: 10, mechBoost: 15 }[it.key] || 10;
+      let sc = w * 1.7;
+      if (it.key === 'mechBoost' && (g.mechCounts && Object.keys(g.mechCounts).length >= 2)) sc += 8;
+      if (mode === 'set' && it.key === 'hp') sc += 4;
+      if (sc > bs) { bs = sc; bi = i; }
+      continue;
+    }
     const cur = g.gear[it.slot];
     const base = E.itemScore(it, g);
     let sc = base - (cur ? E.itemScore(cur, g) : 0);

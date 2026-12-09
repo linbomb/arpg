@@ -225,7 +225,12 @@
     { id: 'whirlCombo',  a: 'whirl',     b: 'combo',     name: '旋风斩',   desc: '旋风每命中 +1 连击' },
     { id: 'splitBlast',  a: 'split',     b: 'explode',   name: '连锁爆破', desc: '分裂命中也爆炸' },
     { id: 'pierceMine',  a: 'pierce',    b: 'mine',      name: '穿刺雷',   desc: '穿透路径布下地雷' },
-    { id: 'summonBomb',  a: 'summon',    b: 'explode',   name: '自爆仆从', desc: '召唤物消失时爆炸' }
+    { id: 'summonBomb',  a: 'summon',    b: 'explode',   name: '自爆仆从', desc: '召唤物消失时爆炸' },
+    { id: 'chainCombo',  a: 'chain',     b: 'combo',     name: '雷动',     desc: '弹射每次命中都累积连击' },
+    { id: 'mineBlast',   a: 'mine',      b: 'explode',   name: '地爆',     desc: '地雷爆炸半径 +85%' },
+    { id: 'pierceSplit', a: 'pierce',    b: 'split',     name: '裂空',     desc: '穿透命中的敌人也会分裂' },
+    { id: 'summonShield',a: 'summon',    b: 'shield',    name: '共生',     desc: '护盾上限 +60%' },
+    { id: 'whirlPierce', a: 'whirl',     b: 'pierce',    name: '刃风',     desc: '旋风命中 3 个以上时伤害 +50%' }
   ];
 
   /* ---- 觉醒：同一机制满 4 件 ---- */
@@ -452,6 +457,8 @@
         hit.add(next);
         dealDamage(g, next, dmg * ctx.power);
         pushFx(g, { t: 'line', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff', life: 0.22, max: 0.22 });
+        // 雷动：每次弹射命中都累积连击
+        if (g.syn.has('chainCombo') && g.res.comboMax > 0) EXEC.combo(g, { power: ctx.power, dmg: ctx.dmg, bonus: 0 });
         // 雷链：引爆落点附近地雷
         if (g.syn.has('mineChain')) {
           for (let mi = g.mines.length - 1; mi >= 0; mi--) {
@@ -482,6 +489,8 @@
           pierced++;
           dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.86) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
           if (g.syn.has('pierceMine')) g.mines.push({ x: e.x, y: e.y, dmg: ctx.dmg * 0.8 * ctx.power, life: 5, armed: 0.3 });
+          // 裂空：穿透命中的敌人也会分裂
+          if (g.syn.has('pierceSplit') && e.hp > 0) EXEC.split(g, { target: e, dmg: ctx.dmg * 0.5, power: ctx.power * 0.6, bonus: 0 });
         }
       }
     },
@@ -546,11 +555,12 @@
     },
     whirl(g, ctx) {
       const R = g.player.range * 1.15 * (1 + (ctx.bonus || 0));
-      const mult = g.awake === 'whirl' ? 1.6 : 1;
+      let mult = g.awake === 'whirl' ? 1.6 : 1;
+      const list = g.enemies.filter(e => e && e.hp > 0 && e !== ctx.target && dist(e, g.player) <= R);
+      // 刃风：旋风命中 3 个以上时伤害 +50%
+      if (g.syn.has('whirlPierce') && list.length >= 3) mult *= 1.5;
       let hits = 0;
-      for (const e of g.enemies.slice()) {
-        if (e && e.hp > 0 && e !== ctx.target && dist(e, g.player) <= R) { dealDamage(g, e, ctx.dmg * 0.8 * mult * ctx.power); hits++; }
-      }
+      for (const e of list) { dealDamage(g, e, ctx.dmg * 0.8 * mult * ctx.power); hits++; }
       pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#cfe8ff', life: 0.25, max: 0.25, r: R });
       // 旋风斩：每命中 +1 连击
       if (g.syn.has('whirlCombo') && g.res.comboMax > 0) {
@@ -1027,6 +1037,7 @@
     g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
     if (!g.res.comboMax) g.res.combo = 0;
     g.res.shieldMax = (mc0.shield || 0) > 0 ? TUNE.shieldMax * (1 + u.shieldBonus) : 0;
+    if (g.syn.has('summonShield') && g.res.shieldMax > 0) g.res.shieldMax *= 1.6;   // 共生
     if (!g.res.shieldMax) g.res.shield = 0;
     return p;
   }
@@ -1703,10 +1714,11 @@
       if (m.armed > 0) continue;
       for (const e of g.enemies) {
         if (e && e.hp > 0 && dist(e, m) < e.r + 14) {
+          const mR = g.syn.has('mineBlast') ? 111 : 60;   // 地爆：半径 +85%
           for (const e2 of g.enemies.slice()) {
-            if (e2 && e2.hp > 0 && dist(e2, m) < 60) dealDamage(g, e2, m.dmg);
+            if (e2 && e2.hp > 0 && dist(e2, m) < mR) dealDamage(g, e2, m.dmg);
           }
-          pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
+          pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: mR });
           g.mines.splice(i, 1);
           // 地雷觉醒：连锁引爆附近地雷
           if (g.awake === 'mine') {

@@ -151,9 +151,9 @@
     },
     regen: {
       id: 'regen', name: '再生', tier: 1, icon: '♻',
-      desc: '每秒回复最大生命 1.2%（叠加），受击后 0.6 秒内暂停',
+      desc: '每秒回复最大生命 3%（叠加），受击后 0.6 秒内暂停',
       cost: { atk: -6 },
-      up: { name: '再生强化', desc: '再生 +0.5%/秒' }
+      up: { name: '再生强化', desc: '再生 +1.5%/秒' }
     },
     thorns: {
       id: 'thorns', name: '荆棘', tier: 1, icon: '✳',
@@ -1107,7 +1107,7 @@
     {
       const mc0 = mechCounts(g.gear);
       const nRegen = mc0.regen || 0, nThorns = mc0.thorns || 0, nGuard = mc0.guard || 0;
-      g.res.regenPct = nRegen > 0 ? (0.012 + (nRegen - 1) * 0.007) * (g.awake === 'regen' ? 2 : 1) : 0;
+      g.res.regenPct = nRegen > 0 ? (0.030 + (nRegen - 1) * 0.015) * (g.awake === 'regen' ? 2 : 1) : 0;
       g.res.thornsPct = nThorns > 0 ? (0.40 + (nThorns - 1) * 0.15) * (g.awake === 'thorns' ? 2 : 1) : 0;
       const guardCap = g.awake === 'guard' ? 0.45 : 0.30;
       dr += Math.min(guardCap * 100, nGuard * 5);

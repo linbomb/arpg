@@ -173,7 +173,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091922"></script>
+<script src="engine.js?v=202612091932"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1415,6 +1415,10 @@ function showChoice(){
     if (pv.mechLoss.length) dl += `<div style="color:#e08080">−${pv.mechLoss.map(mname).join(' ')}</div>`;
     if (pv.synGain.length) dl += `<div style="color:#9ac0ff">协同 +${pv.synGain.map(sname).join(' ')}</div>`;
     if (pv.synLoss.length) dl += `<div style="color:#e08080">协同 −${pv.synLoss.map(sname).join(' ')}</div>`;
+    // 估算 DPS 变化（比抽象的「战力分」更直观）
+    const dpsOf = o => o.atk * (1 + (o.crit / 100) * (o.cd / 100 - 1)) / (o.ai || 0.6);
+    const dB = dpsOf(pv.b), dA = dpsOf(pv.a);
+    const pct = (dB > 0 && isFinite(dA) && isFinite(dB)) ? (dA / dB - 1) * 100 : 0;
     return `<div class="cd" data-i="${i}" style="border-color:${it.color}">
       <div class="ch1"><span>${SLOT_LABEL[it.slot]}</span><span style="color:${it.color}">${it.rname}</span></div>
       ${(it.img && ITEM_ICONS[it.img]) ? `<div class="ic has-img"><img src="${ITEM_ICONS[it.img]}" style="width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))"></div>` : `<div class="ic">${it.icon}</div>`}
@@ -1423,7 +1427,7 @@ function showChoice(){
       <div class="af">${afs.join('<br>')}</div>
       <div class="tg">${tg.join('')}</div>
       <div class="dl" style="font-size:9.5px">${dl || '<div style="color:#555">属性无变化（靠词条/机制生效）</div>'}</div>
-      <div class="cmp" style="color:${diff>=0?'#7ee0a0':'#e08080'}">${cur?'替换当前 ':'空槽 '}${diff>=0?'+':''}${diff}</div>
+      <div class="cmp" style="color:${pct>=0?'#7ee0a0':'#e08080'}">${cur?'输出':'空槽'} ${pct>=0?'+':''}${pct.toFixed(0)}%<span style="color:#6a6a76;font-size:9px"> · 战力${diff>=0?'+':''}${diff}</span></div>
     </div>`;
   }).join('');
   document.getElementById('cskip').textContent = '跳过';

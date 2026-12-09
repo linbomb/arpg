@@ -321,11 +321,11 @@
   ];
 
   const EKINDS = [
-    { id: 'swarm',  name: '虫群', hp: 4,  atk: 2, speed: 104, r: 7,  color: '#d4703a', xp: 1 },
-    { id: 'zombie', name: '腐尸', hp: 18, atk: 4, speed: 52, r: 13, color: '#6a7a4a', xp: 2 },
-    { id: 'bat',    name: '蝠魔', hp: 12, atk: 3, speed: 84, r: 10, color: '#7a4a6a', xp: 2 },
-    { id: 'golem',  name: '石魔', hp: 42, atk: 7, speed: 38, r: 17, color: '#6a5a4a', xp: 4 },
-    { id: 'ghost',  name: '幽魂', hp: 24, atk: 6, speed: 64, r: 12, color: '#4a6a7a', xp: 3 }
+    { id: 'swarm',  name: '虫群', hp: 6,  atk: 14, speed: 152, r: 7,  color: '#d4703a', xp: 1 },
+    { id: 'zombie', name: '腐尸', hp: 30, atk: 30, speed: 82, r: 13, color: '#6a7a4a', xp: 2 },
+    { id: 'bat',    name: '蝠魔', hp: 20, atk: 22, speed: 132, r: 10, color: '#7a4a6a', xp: 2 },
+    { id: 'golem',  name: '石魔', hp: 70, atk: 52, speed: 62, r: 17, color: '#6a5a4a', xp: 4 },
+    { id: 'ghost',  name: '幽魂', hp: 40, atk: 44, speed: 112, r: 12, color: '#4a6a7a', xp: 3 }
   ];
 
 
@@ -370,16 +370,16 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.262,
+    enemyHpGrow: 0.248,
     enemyAtkGrow: 0.115,
-    enemyCapBase: 42,
-    enemyCapPerDepth: 6,
-    spawnBase: 1.25,
+    enemyCapBase: 80,
+    enemyCapPerDepth: 10,
+    spawnBase: 0.34,
     spawnPerDepth: 0.022,
     dropChance: 0,          // 肉鸽模式：不再随机掉落，每层三选一
     choiceCount: 3,
     skipGold: 22,
-    healPerStage: 0.30,
+    healPerStage: 0.05,
     fuseCost: 25,
     rerollCost: 18,
     gambleCost: 30,
@@ -681,6 +681,11 @@
     const slots = [ranked[0]].concat(rest.slice(0, Math.max(1, n - 1)));
     const out = [];
     const bm = biasMechFor(g) || mainMech(g) || g._prefMech || null;
+    // 生存机制计数：不足 2 件时，第一个选项强制给生存机制（否则玩家会被怪活活打死）
+    const SURV = ['lifesteal', 'shield'];
+    let survN = 0;
+    for (const s0 of SLOTS) { const it0 = g.gear[s0]; if (it0 && SURV.includes(it0.mech)) survN++; }
+    const needSurv = survN < 2;
     for (let i = 0; i < n; i++) {
       const slot = slots[i % slots.length];
       const ri = mode === 'start' ? 1 : rollChoiceRarity(g);
@@ -696,8 +701,9 @@
         }
       }
       if (i === 0) {
-        // 机制向：补已有流派机制；开局给随机机制做起点
-        it = makeItem(g, g.depth, slot, Math.max(1, ri), bm, { forceMech: !!bm, randomMech: !bm });
+        // 生存位：缺生存机制时强制给吸血/护盾；否则补当前流派机制
+        const sm = needSurv ? SURV[Math.floor(g.rng() * SURV.length)] : bm;
+        it = makeItem(g, g.depth, slot, Math.max(1, ri), sm, { forceMech: !!sm, randomMech: !sm });
       } else if (i === 1) {
         // 套装向：必定凑一套（已有套装优先补缺部位）
         it = makeItem(g, g.depth, slot, Math.max(2, ri), null, { forceSet: true });
@@ -1392,7 +1398,7 @@
     g.spawnTimer -= dt;
     const cap = TUNE.enemyCapBase + g.depth * TUNE.enemyCapPerDepth;
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
-      g.spawnTimer = Math.max(0.30, 0.72 - g.depth * 0.008);
+      g.spawnTimer = Math.max(0.40, 0.18 + g.depth * 0.024);   // 前两层极密：不选清怪能力就会被围死
       spawnWave(g);
     }
 

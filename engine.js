@@ -357,7 +357,10 @@
     { id: 'guardian',    name: '守护', desc: '每层免疫一次致命伤害' },
     { id: 'greed',       name: '贪婪', desc: '每次击杀永久 +0.4% 攻击（本局累积）' },
     { id: 'echo',        name: '回响', desc: '攻击有 18% 概率立即追加一击' },
-    { id: 'frost',       name: '霜缚', desc: '命中使敌人减速 40%，持续 1.2 秒' }
+    { id: 'frost',       name: '霜缚', desc: '命中使敌人减速 40%，持续 1.2 秒' },
+    { id: 'thunderstep', name: '雷霆步', desc: '移动时留下电弧，对沿途敌人造成 35% 攻击伤害' },
+    { id: 'meteorlord',  name: '陨星',   desc: '每 5 秒天降陨石（130 范围，200% 伤害）' },
+    { id: 'dragonbreath',name: '龙息',   desc: '攻击有 22% 概率喷出扇形火焰（150% 伤害并点燃）' }
   ];
 
   const EKINDS = [
@@ -1205,7 +1208,13 @@
     const crit = !!(opts && opts.crit);
     const p0 = g.player;
     // 传说：处决（残血敌人双倍）
-    if (hasUnique(g, 'executioner') && e.hp / e.maxHp < 0.3) dmg = Math.round(dmg * 2);
+    if (hasUnique(g, 'executioner') && e.hp / e.maxHp < 0.3) {
+      dmg = Math.round(dmg * 2);
+      if (g.rng() < 0.6) {
+        pushFx(g, { t: 'execute', x: e.x, y: e.y, life: 0.28, max: 0.28 });
+        pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 12, txt: '处决', color: '#ff5a5a', life: 0.7, max: 0.7 });
+      }
+    }
     // 传说：狂怒（生命越低攻击越高）
     if (hasUnique(g, 'berserk')) {
       const lost = 1 - Math.max(0, p0.hp / p0.maxHp);
@@ -1219,14 +1228,25 @@
       if (over > 0 && g.res) {
         const cap = Math.max(40, g.res.shieldMax || 0);   // 护盾上限已随等级成长
         g.res.shield = Math.min(cap, (g.res.shield || 0) + over);
+        pushFx(g, { t: 'ring', x: p0.x, y: p0.y, color: '#8ab4ff', life: 0.3, max: 0.3, r: 24 });
+      }
+      if (g.rng() < 0.45) {
+        pushFx(g, { t: 'mote', x: e.x, y: e.y, tx: p0.x, ty: p0.y, color: '#ff5c8a', r: 2.4,
+          bend: (g.rng() - 0.5) * 0.5, life: 0.34, max: 0.34 });
       }
     }
     // 传说：霜缚（命中减速）
-    if (hasUnique(g, 'frost')) e.slowT = Math.max(e.slowT || 0, 1.2);
+    if (hasUnique(g, 'frost')) {
+      e.slowT = Math.max(e.slowT || 0, 1.2);
+      if (g.rng() < 0.55) pushFx(g, { t: 'frostBurst', x: e.x, y: e.y, rot: g.rng() * 6.283, life: 0.3, max: 0.3 });
+    }
     // 传说：雷鸣（暴击放电）
     if (crit && hasUnique(g, 'thunder') && !(opts && opts.noChain)) {
       for (const e2 of g.enemies.slice()) {
-        if (e2 && e2.hp > 0 && e2 !== e && dist(e2, e) <= 70) dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true });
+        if (e2 && e2.hp > 0 && e2 !== e && dist(e2, e) <= 70) {
+          pushFx(g, { t: 'lightning', x: e.x, y: e.y, x2: e2.x, y2: e2.y, life: 0.16, max: 0.16 });
+          dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true });
+        }
       }
       pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
     }
@@ -1547,11 +1567,20 @@
     if (i >= 0) g.enemies.splice(i, 1);
     gainXp(g, e.xp);
     // 传说：迅捷（击杀重置攻击冷却）
-    if (hasUnique(g, 'swift')) g.player.atkCd = 0;
+    if (hasUnique(g, 'swift')) {
+      g.player.atkCd = 0;
+      pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#7df0d8', life: 0.24, max: 0.24, r: 30 });
+    }
     // 传说：贪婪（击杀永久 +0.4% 攻击）
     if (hasUnique(g, 'greed')) {
       g._greedStacks = (g._greedStacks || 0) + 1;
       g.player.atk = Math.round(g.player.atk * 1.004 * 100) / 100;
+      for (let i = 0; i < 3; i++) {
+        pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 12, y: e.y + (g.rng() - 0.5) * 12,
+          tx: g.player.x, ty: g.player.y, color: '#ffd75c', r: 2.2,
+          bend: (g.rng() - 0.5) * 0.6, life: 0.36 + g.rng() * 0.12, max: 0.48 });
+      }
+      pushFx(g, { t: 'text', x: g.player.x, y: g.player.y - 46, txt: '+0.4%', color: '#ffd75c', life: 0.55, max: 0.55 });
     }
     // 掉落：留在原地，要玩家走过去捡（层主必掉 3 件且品质更高）
     if (e.boss) {
@@ -1573,6 +1602,12 @@
     // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
     if (hasUnique(g, 'bloodthirst')) {
       g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * 0.03);
+      for (let i = 0; i < 4; i++) {
+        pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 14, y: e.y + (g.rng() - 0.5) * 14,
+          tx: g.player.x, ty: g.player.y, color: '#ff4d4d', r: 2.6,
+          bend: (g.rng() - 0.5) * 0.55, life: 0.4 + g.rng() * 0.16, max: 0.56 });
+      }
+      pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#ff6b6b', life: 0.3, max: 0.3, r: 26 });
     }
     if (hasUnique(g, 'swift')) g.swiftT = 1.5;
 
@@ -1841,6 +1876,45 @@
       p.y += Math.sin(g.time * 0.9) * p.speed * 0.5 * dt;
     }
 
+    /* --- 传说：雷霆步（移动放电） --- */
+    if (hasUnique(g, 'thunderstep')) {
+      g._tsCd = (g._tsCd || 0) - dt;
+      if (g._tsX === undefined) { g._tsX = p.x; g._tsY = p.y; }
+      if (g._tsCd <= 0) {
+        const moved = Math.hypot(p.x - g._tsX, p.y - g._tsY);
+        if (moved > 5) {
+          g._tsCd = 0.45;
+          pushFx(g, { t: 'lightning', x: g._tsX, y: g._tsY, x2: p.x, y2: p.y, life: 0.2, max: 0.2 });
+          for (const e of g.enemies.slice()) {
+            if (e && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 58) {
+              dealDamage(g, e, p.atk * 0.35, {});
+            }
+          }
+          pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffe680', life: 0.22, max: 0.22, r: 58 });
+        }
+        g._tsX = p.x; g._tsY = p.y;
+      }
+    }
+    /* --- 传说：陨星（定时天降陨石） --- */
+    if (hasUnique(g, 'meteorlord')) {
+      g._mlCd = (g._mlCd === undefined ? 4 : g._mlCd) - dt;
+      if (g._mlCd <= 0 && g.enemies.length) {
+        const tgt = nearestEnemy(g);
+        if (tgt) {
+          g._mlCd = 5;
+          const R = 130;
+          pushFx(g, { t: 'meteorFall', x: tgt.x, y: tgt.y, r: 26, life: 0.5, max: 0.5 });
+          pushFx(g, { t: 'meteor', x: tgt.x, y: tgt.y, r: R, life: 0.45, max: 0.45, big: true });
+          for (const e of g.enemies.slice()) {
+            if (e && e.hp > 0 && Math.hypot(e.x - tgt.x, e.y - tgt.y) <= R + e.r) {
+              dealDamage(g, e, p.atk * 2.0, {});
+            }
+          }
+          g.shake = Math.min(3.2, (g.shake || 0) + 1.9);
+        } else g._mlCd = 1;
+      }
+    }
+
     /* --- 攻击 --- */
     p.atkAnim = Math.max(0, p.atkAnim - dt);
     p.atkCd -= dt;
@@ -1967,13 +2041,33 @@
         for (const e of cand) targets.push({ e, mult: 0.7 });
       }
       for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
+      // 传说·龙息：扇形火焰
+      if (hasUnique(g, 'dragonbreath') && g.rng() < 0.22) {
+        pushFx(g, { t: 'breath', x: p.x, y: p.y, ang: p.face, r: 150, life: 0.3, max: 0.3 });
+        for (const e of g.enemies.slice()) {
+          if (!e || e.hp <= 0) continue;
+          const dx = e.x - p.x, dy = e.y - p.y;
+          if (Math.hypot(dx, dy) > 150 + e.r) continue;
+          let da = Math.abs(Math.atan2(dy, dx) - p.face);
+          if (da > Math.PI) da = Math.PI * 2 - da;
+          if (da > 0.62) continue;
+          dealDamage(g, e, dmg * 1.5, { crit: isCrit });
+          e.poisonT = Math.max(e.poisonT || 0, 2);
+          e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.2);
+          e.poisonTick = 0.5;
+        }
+      }
       // 武器基础技能：从已就绪的技能里随机放一个
       applyWeaponSkill(g, p, near, dmg, isCrit, weaponSkills(g));
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
       if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
       // 传说：回响（18% 概率立即追加一击）
-      if (hasUnique(g, 'echo') && g.rng() < 0.18) p.atkCd = 0;
+      if (hasUnique(g, 'echo') && g.rng() < 0.18) {
+        p.atkCd = 0;
+        pushFx(g, { t: 'afterimage', x: p.x - Math.cos(p.face) * 12, y: p.y - Math.sin(p.face) * 12, color: '#9adcff', life: 0.32, max: 0.32 });
+        pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '回响', color: '#9adcff', life: 0.5, max: 0.5 });
+      }
     }
 
     /* --- 敌人行动 --- */
@@ -2210,8 +2304,10 @@
     if (hasUnique(g, 'guardian') && !g.guardUsed && p.hp - dmg <= 0) {
       g.guardUsed = true;
       p.hp = 1;
+      pushFx(g, { t: 'shieldBurst', x: p.x, y: p.y, life: 0.6, max: 0.6 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
-      pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1 });
+      pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1, crit: true });
+      g.shake = Math.min(3, (g.shake || 0) + 1.6);
       return 0;
     }
     // 减伤

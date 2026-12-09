@@ -180,7 +180,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091956"></script>
+<script src="engine.js?v=202612091958"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1565,8 +1565,9 @@ function updateHud(){
 let skKey = '', skNodes = [], skAtk = null;
 function renderSkillbar(){
   const w = g.gear.weapon;
-  const _fx = E.FX_SKILL || { thrust: '短剑', heavy: '战斧', twin: '匕首', pierce: '长枪' };
-  const list = (w && DATA.WEAPON_SKILL[_fx[w.fx] || w.base]) || DATA.WEAPON_SKILL['短剑'];
+  // 与引擎实际释放的技能组保持一致（远程/法术武器有专属技能组）
+  const list = (E.weaponSkills ? E.weaponSkills(g) : null)
+    || (w && DATA.WEAPON_SKILL[w.base]) || DATA.WEAPON_SKILL['短剑'];
   const key = list.map(k => k.id).join(',');
   const el = document.getElementById('skillbar');
   if (key !== skKey) {

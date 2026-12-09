@@ -204,7 +204,7 @@ function chooseByStrategy(g, mode) {
     if (bi < 0) {
       for (let i = 0; i < cs.length; i++) {
         const it = cs[i];
-        if (it.kind === 'upg' || it.kind === 'reforge') { if (20 > bs) { bs = 20; bi = i; } continue; }
+        if (it.kind === 'upg' || it.kind === 'reforge' || it.kind === 'mech') { if (20 > bs) { bs = 20; bi = i; } continue; }
         if (it.kind) continue;
         const cur = g.gear[it.slot];
         const sc = E.itemScore(it, g) - (cur ? E.itemScore(cur, g) : 0);
@@ -248,6 +248,14 @@ function chooseByStrategy(g, mode) {
     if (it.kind === 'mut') {
       // 质变：规则级强化，等效价值高于普通淬炼
       const sc = 30;
+      if (sc > bs) { bs = sc; bi = i; }
+      continue;
+    }
+    if (it.kind === 'mech') {
+      // 机制印记：武器唯一特效来源，规划流价值很高
+      let sc = 22;
+      if (mode === 'plan' || mode === 'set') sc += 8;
+      if (it.slot === 'weapon') sc += 4;
       if (sc > bs) { bs = sc; bi = i; }
       continue;
     }

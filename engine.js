@@ -760,6 +760,9 @@
       }
     }
 
+    // 武器不自带机制：特效只能通过「机制印记」奖励获得
+    if (base.slot === 'weapon') mech = null;
+
     const fullName = unique ? `${unique.name}·${base.name}` : (setName || base.name);
     return {
       slot: base.slot, base: base.name, icon: base.icon, img: base.img || null, fx: base.fx || null, rarity: ri,
@@ -827,7 +830,20 @@
                      desc: `${SLOT_NAME[slotR]}：${OM ? OM.name : tgt.mech} → ${M ? M.name : main}` });
           continue;
         }
-        if (roll3 < 0.32) {
+        // 机制印记：武器/空槽获得一个特效（武器不自带机制，只能这样拿到）
+        if (roll3 < 0.50) {
+          const dTier2 = g.depth >= 18 ? 3 : g.depth >= 8 ? 2 : 1;
+          const mm = mainMech(g);
+          const key = (mm && g.rng() < 0.55) ? mm : pickMech(g.rng, dTier2);
+          const MM = MECHANICS[key];
+          const order2 = ['weapon', 'armor', 'ring', 'boots'];
+          const tgt2 = order2.find(s2 => g.gear[s2] && !g.gear[s2].mech) || null;
+          out.push({ kind: 'mech', key, name: MM.name + '印记', icon: MM.icon, color: '#c78aff',
+                     desc: MM.desc || '', cost: MM.cost || null,
+                     slot: tgt2, slotName: tgt2 ? SLOT_NAME[tgt2] : '最弱装备' });
+          continue;
+        }
+        if (roll3 < 0.62) {
           const routes = [
             { route: 'elite', name: '精英之路', icon: '☠', color: '#ff8a5c', desc: '下一层敌人 +50%，击杀需求 −30%' },
             { route: 'vault', name: '宝库之路', icon: '◈', color: '#ffd75c', desc: '下一层击杀需求减半，多一个选项' },
@@ -843,6 +859,14 @@
                      lvl: (g.up[u.key] || 0), max: u.max, color: u.color, slot: null });
           continue;
         }
+      }
+      if (i === 0 && needSurv && slot === 'weapon') {
+        // 武器不自带机制：生存保底改为「机制印记」直接附加到武器
+        const sm2 = SURV[Math.floor(g.rng() * SURV.length)];
+        const MM2 = MECHANICS[sm2];
+        out.push({ kind: 'mech', key: sm2, name: MM2.name + '印记', icon: MM2.icon, color: '#c78aff',
+                   desc: MM2.desc || '', cost: MM2.cost || null, slot: 'weapon', slotName: SLOT_NAME.weapon });
+        continue;
       }
       if (i === 0) {
         // 生存位：缺生存机制时强制给吸血/护盾；否则补当前流派机制
@@ -882,6 +906,25 @@
       g.choices = null; g.choosing = false; g.paused = false;
       recalc(g);
       addLog(g, `质变 · ${it.name}`);
+      return true;
+    }
+    if (it.kind === 'mech') {
+      const order = ['weapon', 'armor', 'ring', 'boots'];
+      let tgt = it.slot && g.gear[it.slot] && !g.gear[it.slot].mech ? it.slot
+        : order.find(s2 => g.gear[s2] && !g.gear[s2].mech);
+      if (!tgt) {
+        const owned2 = order.filter(s2 => g.gear[s2]);
+        if (!owned2.length) return false;
+        tgt = owned2.sort((a, b) => itemScore(g.gear[a], g) - itemScore(g.gear[b], g))[0];
+      }
+      const item = g.gear[tgt];
+      if (!item) return false;
+      item.mech = it.key;
+      if (!item.trigger) item.trigger = 'onHit';
+      if (!item.power) item.power = 1;
+      g.choices = null; g.choosing = false; g.paused = false;
+      recalc(g);
+      addLog(g, `机制印记 ${SLOT_NAME[tgt]} → ${(MECHANICS[it.key] || {}).name || it.key}`);
       return true;
     }
     if (it.kind === 'reforge') {

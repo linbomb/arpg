@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612092200"></script>
+<script src="engine.js?v=202612092215"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1975,6 +1975,20 @@ function showChoice(){
       <div class="mn">${it.desc}</div>
       <div class="af">作用于你的「${it.mechName}」机制</div>
       <div class="tg"><span style="color:${it.color};border-color:${it.color}">规则进化</span></div>
+      <div class="cmp" style="color:#7ee0a0">永久生效</div>
+    </div>`;
+    }
+    if (it.kind === 'mech') {
+      const MM = DATA.MECHANICS[it.key] || {};
+      const costTxt = it.cost ? Object.keys(it.cost).map(k => ({atk:'攻击',aspeed:'攻速',hp:'生命',range:'射程',speed:'移速',crit:'暴击'}[k]||k) + ' ' + it.cost[k] + '%').join('、') : '';
+      return `<div class="cd" data-i="${i}" style="border-color:${it.color};box-shadow:0 0 14px ${it.color}33">
+      <div class="ch1"><span>机制印记</span><span style="color:${it.color}">附加特效</span></div>
+      <div class="ic" style="color:${it.color}">${it.icon}</div>
+      <div class="nm" style="color:${it.color}">${it.name}</div>
+      <div class="mn">${it.desc}</div>
+      ${costTxt ? `<div class="mn" style="color:#e08080">代价：${costTxt}</div>` : ''}
+      <div class="af">附加到：${it.slotName}${it.slot ? '' : '（替换最弱）'}</div>
+      <div class="tg"><span style="color:${it.color};border-color:${it.color}">武器特效来源</span></div>
       <div class="cmp" style="color:#7ee0a0">永久生效</div>
     </div>`;
     }

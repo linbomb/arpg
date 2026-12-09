@@ -1415,7 +1415,7 @@
   function newGame(seed) {
     const g = {
       seed: seed >>> 0, rng: mulberry32(seed >>> 0),
-      time: 0, depth: 1, kills: 0, killsNeed: TUNE.killsPerStage,
+      time: 0, depth: 1, kills: 0, killsNeed: 24,
       level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
       gear: { weapon: { slot: 'weapon', base: '生锈短剑', icon: '🗡', img: 'w01', fx: 'thrust', rarity: 0, name: '新手短剑', rname: '普通', color: '#9a9aa6', mech: null, trigger: 'onHit', form: null, weapon: 'slash', unique: null, uname: null, setId: null, setName: null, curse: null, power: 1, main: { stat: 'atk', v: 6 }, affixes: [] }, armor: null, ring: null, boots: null },
       pool: { weapon: [], armor: [], ring: [], boots: [] },
@@ -1454,8 +1454,9 @@
     const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0052;   // 后期陡增：放大"会不会选装备"的差距
     const rm = g.routeMod;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);
+    const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
@@ -1498,8 +1499,9 @@
     const wall = tierWall(g);
     const late = Math.max(0, d - 16) * 0.0052;
     const rm = g.routeMod;
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);
+    const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early;
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = 230;
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
@@ -1971,7 +1973,8 @@
     if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
     g.kills = 0;
     g.stageTime = 0; g.enrage = 0; g.guardUsed = false;
-    g.killsNeed = Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05));
+    const ramp = g.depth === 2 ? 0.62 : (g.depth === 3 ? 0.82 : 1);
+    g.killsNeed = Math.max(16, Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05) * ramp));
     g.stageReady = false; g.paused = false;
     g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
     // 路线效果（只作用于本层）

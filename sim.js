@@ -192,6 +192,28 @@ function chooseByStrategy(g, mode) {
   const cs = g.choices;
   if (!cs || !cs.length) return;
   if (mode === 'dumb') { E.skipChoice(g); return; }   // 无脑：从不拿装备
+  if (mode === 'legendary') {
+    // 真实玩家行为：看到传说就拿，没有传说就按战力选
+    let bi = -1, bs = -1e9;
+    for (let i = 0; i < cs.length; i++) {
+      const it = cs[i];
+      if (it.kind === 'route' && it.route === 'rest') { bi = i; bs = 1e9; }
+      if (it.kind) continue;
+      if ((it.rarity || 0) >= 3) { bi = i; bs = 1e9; break; }
+    }
+    if (bi < 0) {
+      for (let i = 0; i < cs.length; i++) {
+        const it = cs[i];
+        if (it.kind === 'upg' || it.kind === 'reforge') { if (20 > bs) { bs = 20; bi = i; } continue; }
+        if (it.kind) continue;
+        const cur = g.gear[it.slot];
+        const sc = E.itemScore(it, g) - (cur ? E.itemScore(cur, g) : 0);
+        if (sc > bs) { bs = sc; bi = i; }
+      }
+    }
+    if (bi < 0) E.skipChoice(g); else E.chooseItem(g, bi);
+    return;
+  }
   if (mode === 'atkonly') {
     // 只选输出机制，从不选生存（模拟"乱选"：无吸血/护盾/回血）
     let bi = -1, bs = -1e9;
@@ -433,6 +455,7 @@ const MODES = [
   { k: 'power',  label: '只看战力（每槽选分最高）' },
   { k: 'randomequip', label: '随机搭配（随机换装）' },
   { k: 'random', label: '乱搭配（有啥穿啥，从不比较）' },
+  { k: 'legendary', label: '只选传奇（无脑拿橙色）' },
   { k: 'atkonly', label: '只堆输出（从不选生存）' },
   { k: 'dumb',   label: '无脑（不换装不升级）' }
 ];

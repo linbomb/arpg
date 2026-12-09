@@ -387,7 +387,7 @@
     killsPerStage: 66,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.238,
+    enemyHpGrow: 0.226,
     enemyAtkGrow: 0.115,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
@@ -588,7 +588,7 @@
   function rollRarity(rng, depth) {
     const r = rng();
     // 深层更容易出高稀有：装备质量必须随深度成长，否则后期三选一毫无意义
-    const boost = Math.min(0.22, Math.max(0, (depth || 1) - 1) * 0.010);
+    const boost = Math.min(0.10, Math.max(0, (depth || 1) - 1) * 0.004);
     if (r > 0.985 - boost * 1.4) return 3;
     if (r > 0.90 - boost * 1.2) return 2;
     if (r > 0.62 - boost) return 1;
@@ -608,7 +608,7 @@
     if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
 
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
-    const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0));   // 深层装备词条更多
+    const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0) - (ri >= 3 ? 2 : 0));   // 传说词条更少（用规则换底子）
     const mods = [];
     const avail = MOD_IDS.slice();
     for (let i = 0; i < modCount && avail.length; i++) {
@@ -645,9 +645,12 @@
     let tr = rng() * tw2, trigger = 'onHit';
     for (const k of trigKeys) { if ((tr -= TRIGGERS[k].w) < 0) { trigger = k; break; } }
 
-    // 传说独特
+    // 传说独特：不附带机制（用机制槽换规则），避免「无脑堆传说」通吃
     let unique = null;
-    if (ri >= 3) unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
+    if (ri >= 3) {
+      unique = UNIQUES[Math.floor(rng() * UNIQUES.length)];
+      mech = null;
+    }
 
     // 套装：凑齐后额外给 1 个机制修饰
     let setId = null, setName = null;
@@ -842,7 +845,7 @@
       if (mc) { let pen = 0; for (const k in mc) pen += Math.abs(mc[k]); s -= pen * 1.1; }
     }
     if (it.wmod) s += 18;
-    if (it.unique) s += 22;
+    if (it.unique) s += 40;
     if (it.setId) s += 8;
     // 与当前 build 的协同：同样机制能凑共鸣/觉醒，拆散已有共鸣要扣分
     if (g) {
@@ -1424,7 +1427,7 @@
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0047;   // 后期陡增：放大"会不会选装备"的差距
+    const late = Math.max(0, d - 16) * 0.0052;   // 后期陡增：放大"会不会选装备"的差距
     const rm = g.routeMod;
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);
@@ -1468,7 +1471,7 @@
   function spawnBoss(g) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0047;
+    const late = Math.max(0, d - 16) * 0.0052;
     const rm = g.routeMod;
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1);
     const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1);

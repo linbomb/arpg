@@ -472,11 +472,11 @@
   }
 
   const TUNE = {
-    killsPerStage: 28,
+    killsPerStage: 20,
     stageLimit: 100,
     maxDepth: 30,
-    enemyHpGrow: 0.112,
-    enemyAtkGrow: 0.085,
+    enemyHpGrow: 0.100,
+    enemyAtkGrow: 0.074,
     enemyCapBase: 80,
     enemyCapPerDepth: 10,
     spawnBase: 0.34,
@@ -494,7 +494,7 @@
     baseHp: 100,
     baseCrit: 5,
     baseCritdmg: 150,
-    baseSpeed: 106,
+    baseSpeed: 124,
     baseRange: 78,
     atkInterval: 0.62,
     /* 羁绊：同机制 3 件 → 效果倍率 */
@@ -2058,7 +2058,9 @@
     const d = g.depth;
     const maxIdx = Math.min(4, Math.floor(d / 3));   // 普通池固定前 5 种，行为怪单独通道
     const n = d <= 3 ? (2 + (g.rng() < 0.45 ? 1 : 0)) : (5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0));   // 前 3 层每波仅 2~3 只
-    const baseAng = g.rng() * Math.PI * 2;
+    // 只在左右两侧屏幕外生成：上下方向视野高 535，绕过去太远，横向最近
+    const side = g.rng() < 0.5 ? 0 : Math.PI;
+    const baseAng = side + (g.rng() - 0.5) * 1.0;
     // 前几层全是虫群，后面混编
     const swarmChance = d <= 2 ? 0.85 : (d <= 6 ? 0.5 : 0.3);
     const allSwarm = g.rng() < swarmChance;
@@ -2076,8 +2078,8 @@
         if (beh.length && g.rng() < behChance) k = beh[Math.floor(g.rng() * beh.length)];
         else k = pool[Math.floor(g.rng() * pool.length)];
       }
-      const ang = baseAng + (g.rng() - 0.5) * 0.9;
-      const dd = 250 + g.rng() * 100;   // 生成在屏幕边缘/外，不会贴着玩家冒出来
+      const ang = baseAng + (g.rng() - 0.5) * 0.5;
+      const dd = offscreenDist(g, ang, 14 + g.rng() * 34);   // 始终在视野外生成，玩家看不到凭空出现
       spawnAt(g, k, ang, dd);
     }
   }
@@ -2387,7 +2389,7 @@
         }
       } else {
         // slash：近身扇形。判定角度跟刀光视觉走（各武器刀光宽窄不同），不再一刀切 ±120°
-        const FRONT = 0.95 + (g.mods.aoe || 0) * 0.005;
+        const FRONT = 1.05 + (g.mods.aoe || 0) * 0.006;
         const wfx = (g.gear && g.gear.weapon && g.gear.weapon.fx) || 'thrust';
         const ARC_LIMIT = ({ thrust: 1.15, heavy: 2.0, twin: 0.80, pierce: 0.60 }[wfx] || 1.15) + (g.mods.aoe || 0) * 0.004;
         for (const e of g.enemies) {
@@ -2396,7 +2398,7 @@
           let da = Math.abs(Math.atan2(e.y - p.y, e.x - p.x) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
           if (da > ARC_LIMIT) continue;
-          targets.push({ e, mult: da <= FRONT ? 1 : 0.4 });
+          targets.push({ e, mult: da <= FRONT ? 1 : 0.6 });
         }
         const kd = weaponKind(g);
         // 三连击：每次普攻轮换动作（0/1/2），由渲染层按 variant 画不同刀光
@@ -2418,9 +2420,15 @@
         + (g.weapon === 'slash' ? (g.mods.projectiles || 0) : 0);
       if (es > 0) {
         const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e)
-            && dist(e, p) <= p.range + e.r + 30 && inViewOf(g, e))
+            && dist(e, p) <= p.range + e.r + 20 && inViewOf(g, e))
           .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, es);
-        for (const e of cand) targets.push({ e, mult: 0.6 });
+        for (const e of cand) {
+          targets.push({ e, mult: 0.6 });
+          // 弹片视觉：从主目标飞向额外目标
+          const src = targets[0] && targets[0].e ? targets[0].e : p;
+          pushFx(g, { t: 'shard', x: src.x, y: src.y, x2: e.x, y2: e.y, color: '#ffd08a',
+                      life: 0.16, max: 0.16, hitR: (e.r || 10) * 1.2 });
+        }
       }
       // 穿透词条：沿攻击朝向额外命中（直线穿透），全武器通用
       const ep = g.mods.pierce || 0;
@@ -2433,7 +2441,14 @@
           if (along < 0 || along > p.range + e.r + 20) return false;
           return Math.abs(-dx * fy2 + dy * fx2) <= 34 + e.r;
         }).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, ep);
-        for (const e of cand) targets.push({ e, mult: 0.7 });
+        for (const e of cand) {
+          targets.push({ e, mult: 0.7 });
+          pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8ab4ff', life: 0.15, max: 0.15, r: (e.r || 10) * 1.2 });
+        }
+        if (cand.length) {
+          const far = cand[cand.length - 1];
+          pushFx(g, { t: 'line', x: p.x, y: p.y, x2: far.x, y2: far.y, color: '#8ab4ff', life: 0.15, max: 0.15 });
+        }
       }
       for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 传说·龙息：扇形火焰

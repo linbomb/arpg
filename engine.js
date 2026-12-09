@@ -274,16 +274,16 @@
   const SETS = [
     { id: 'blood', name: '血族', color: '#e05a5a',
       pieces: { weapon: '血族之牙', armor: '血族胸甲', ring: '血族指环', boots: '血族战靴' },
-      b2: '攻击 +22%', b4: '3件：击杀回复 9% 生命，攻速 +55%' },
+      b2: '分裂 +1', b4: '3件：击杀回复 9% 生命，攻速 +55%' },
     { id: 'shadow', name: '暗影', color: '#8a7ad0',
       pieces: { weapon: '暗影匕首', armor: '暗影斗篷', ring: '暗影指环', boots: '暗影之靴' },
-      b2: '暴击率 +18%', b4: '3件：暴击伤害 +130%，暴击溅射' },
+      b2: '穿透 +1', b4: '3件：暴击伤害 +130%，暴击溅射' },
     { id: 'stone', name: '磐石', color: '#8a9aa8',
       pieces: { weapon: '磐石之锤', armor: '磐石重甲', ring: '磐石指环', boots: '磐石战靴' },
-      b2: '最大生命 +35%', b4: '3件：减伤 +38%，受伤反弹 70%' },
+      b2: '爆炸范围 +25%', b4: '3件：减伤 +38%，受伤反弹 70%' },
     { id: 'storm', name: '风暴', color: '#5cc8e0',
       pieces: { weapon: '风暴之矛', armor: '风暴战衣', ring: '风暴指环', boots: '风暴之靴' },
-      b2: '移速 +18%，攻速 +18%', b4: '3件：攻击范围 +65%，命中额外弹射' }
+      b2: '弹射 +1', b4: '3件：攻击范围 +65%，命中额外弹射' }
   ];
 
   /* ---- 传说独特特效（暗金风格）---- */
@@ -295,7 +295,7 @@
     { id: 'executioner', name: '处决', desc: '对生命低于 30% 的敌人伤害翻倍' },
     { id: 'swift',       name: '迅捷', desc: '击杀后 1.5 秒内攻速 +100%' },
     { id: 'guardian',    name: '守护', desc: '每层免疫一次致命伤害' },
-    { id: 'greed',       name: '贪婪', desc: '金币 +100%，但最大生命 −15%' }
+    { id: 'greed',       name: '贪婪', desc: '攻速 +30%，但最大生命 −15%' }
   ];
 
   const EKINDS = [
@@ -340,7 +340,7 @@
   }
 
   const TUNE = {
-    killsPerStage: 115,
+    killsPerStage: 80,
     stageLimit: 100,
     maxDepth: 30,
     enemyHpGrow: 0.228,
@@ -432,11 +432,15 @@
       if (!ctx.target || ctx.target.hp <= 0) return;
       const p = g.player;
       const ang = Math.atan2(ctx.target.y - p.y, ctx.target.x - p.x);
+      const maxPierce = g.awake === 'pierce' ? 6 : 3;   // 限制贯穿目标数，避免密集层无限放大
+      let pierced = 0;
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === ctx.target) continue;
+        if (pierced >= maxPierce) break;
         const a2 = Math.atan2(e.y - p.y, e.x - p.x);
         let da = Math.abs(a2 - ang); if (da > Math.PI) da = 2 * Math.PI - da;
         if (da < 0.42 && dist(e, p) <= p.range + 20) {
+          pierced++;
           dealDamage(g, e, ctx.dmg * (g.awake === 'pierce' ? 1.0 : 0.86) * (g.up.master === 'ranger' ? 1.5 : 1) * ctx.power);
           if (g.syn.has('pierceMine')) g.mines.push({ x: e.x, y: e.y, dmg: ctx.dmg * 0.8 * ctx.power, life: 5, armed: 0.3 });
         }
@@ -487,14 +491,14 @@
     },
     mine(g, ctx) {
       if (!ctx.target || ctx.target.hp <= 0) return;
-      if (g.rng() > 0.3 * ctx.power) return;
-      g.mines.push({ x: ctx.target.x, y: ctx.target.y, dmg: ctx.dmg * 1.2 * ctx.power, life: 6, armed: 0.35 });
+      if (g.rng() > Math.min(0.85, 0.3 + (g.mods.mine || 0) * 0.18) * ctx.power) return;
+      g.mines.push({ x: ctx.target.x, y: ctx.target.y, dmg: ctx.dmg * 1.2 * ctx.power, life: 6 + (g.mods.duration || 0), armed: 0.35 });
     },
     summon(g, ctx) {
       const awake = g.awake === 'summon';
-      const capS = (awake ? 8 : 4) + (g.up.master === 'summoner' ? 3 : 0);
+      const capS = (awake ? 8 : 4) + (g.up.master === 'summoner' ? 3 : 0) + (g.mods.summon || 0) * 2;
       if (g.summons.length >= capS) return;
-      const dur = awake ? 9999 : 8 * (1 + (ctx.bonus || 0) * 0.5);
+      const dur = awake ? 9999 : 8 * (1 + (ctx.bonus || 0) * 0.5 + (g.mods.duration || 0) * 0.15);
       g.summons.push({
         x: g.player.x + (g.rng() - 0.5) * 40, y: g.player.y + (g.rng() - 0.5) * 40,
         hp: 999, life: dur, maxLife: dur, cd: 0,
@@ -553,7 +557,7 @@
     if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
 
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
-    const modCount = [2, 3, 4, 5][ri];
+    const modCount = [1, 2, 3, 4][ri];
     const mods = [];
     const avail = MOD_IDS.slice();
     for (let i = 0; i < modCount && avail.length; i++) {
@@ -827,13 +831,13 @@
     }
     // 档位强度：1 档能到 10 层，2 档 20 层，3 档 30 层
     const _bt = bestTier(g);
-    const TIER_MULT = [0.45, 1.0, 1.85, 5.8];
+    const TIER_MULT = [0.45, 1.0, 1.60, 4.2];   // 降低档位数值兜底，强度交给机制组合
     atk *= TIER_MULT[_bt.tier] || 1;
     g.buildTier = _bt.tier;
     g.buildStyle = _bt.style;
     if ((_bt.tier || 0) > (g.maxTier || 0)) g.maxTier = _bt.tier;
     if (g.swiftT > 0) aspeed += 100;
-    if (hasUnique(g, 'greed')) { hp *= 0.85; }
+    if (hasUnique(g, 'greed')) { hp *= 0.85; aspeed += 30; }
     atk *= (u.atkMult || 1); hp *= (u.hpMult || 1);
     if (u.master) atk *= 1.55;   // 流派精通：额外 +55% 攻击
     // 共鸣全局加成
@@ -866,7 +870,8 @@
     const wpn = (g.gear.weapon && g.gear.weapon.weapon) || 'slash';
     g.weapon = wpn;
     const W = WEAPONS[wpn] || WEAPONS.slash;
-    p.range = W.range;
+    // 武器决定基础射程，装备的"攻击范围"词条在其上叠加（此前被这一行覆盖，词条完全无效）
+    p.range = W.range * (1 + (g.mods.range || 0) / 100);
     p.atkInterval = Math.max(0.20, W.interval / (1 + aspeed / 100 + (g.mods.rate || 0) / 100));
     p.weaponMult = W.mult;
     // 收集武器专属辅助（只认与当前武器匹配的）
@@ -890,7 +895,7 @@
     g.syn = new Set();
     for (const sy of SYNERGY) if ((mcS[sy.a] || 0) > 0 && (mcS[sy.b] || 0) > 0) g.syn.add(sy.id);
     g.awake = null;
-    for (const k in mcS) if (mcS[k] >= 4) g.awake = k;
+    for (const k in mcS) if (mcS[k] >= 3) g.awake = k;   // 4 槽全堆同机制代价过高，3 件即可觉醒
     // 流派判定
     g.style = null;
     for (const st of STYLES) {
@@ -1131,9 +1136,9 @@
   const TRIG_MOD = {
     onHit:  1.15,   // 每次攻击都触发，单次低
     onCrit: 1.30,   // 依赖暴击率，中等
-    onKill: 0.90,   // 清怪时大量触发
+    onKill: 1.05,   // 清怪时大量触发（滚雪球型，不应低于基准）
     onHurt: 1.85,   // 挨打才触发，单次高
-    onTick: 1.00    // 每 3 秒稳定触发
+    onTick: 1.80    // 每 3 秒才触发一次，按频率补偿
   };
   // 同类机制互相稀释：堆同类型收益递减
   const MECH_CLASS = {
@@ -1376,7 +1381,7 @@
       const W = g.weapon || 'slash';
       const targets = [];
       if (W === 'whirl') {
-        const wR = p.range * ((g.wmods && g.wmods.has('whirlWide')) ? 1.45 : 1) * (1 + (g.mods.aoe || 0) / 200);
+        const wR = p.range * ((g.wmods && g.wmods.has('whirlWide')) ? 1.45 : 1) * (1 + (g.mods.aoe || 0) / 200) * (1 + (g.mods.projectiles || 0) * 0.10);
         for (const e of g.enemies) if (e && e.hp > 0 && dist(e, p) <= wR + e.r * 0.5) {
           targets.push({ e, mult: 1 });
           if (g.wmods && g.wmods.has('whirlBleed')) { e.poisonT = Math.max(e.poisonT || 0, 2.5); e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.18); e.poisonTick = 0.5; }
@@ -1420,14 +1425,14 @@
             const dx = e.x - p.x, dy = e.y - p.y;
             const proj = dx * dfx + dy * dfy;
             if (proj < 0 || proj > p.range + e.r) continue;
-            if (Math.abs(-dx * dfy + dy * dfx) <= 26 + e.r * 0.4) {
+            if (Math.abs(-dx * dfy + dy * dfx) <= 26 * (1 + (g.mods.aoe || 0) / 120) + e.r * 0.4) {
               if (!targets.some(t => t.e === e)) targets.push({ e, mult: 1 });
             }
           }
           pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang, dist: p.range, life: 0.2, max: 0.2 });
         }
       } else if (W === 'lightning') {
-        const maxJump = 4 + (g.mods.chain || 0) + ((g.wmods && g.wmods.has('lightningJump')) ? 2 : 0);
+        const maxJump = 4 + (g.mods.chain || 0) + (g.mods.projectiles || 0) + ((g.wmods && g.wmods.has('lightningJump')) ? 2 : 0);
         const decay = (g.wmods && g.wmods.has('lightningNoDecay')) ? 1 : 0.88;
         let cur = near, hit = new Set();
         for (let k = 0; k < maxJump && cur; k++) {
@@ -1445,7 +1450,7 @@
         }
       } else {
         // slash：近身扇形
-        const FRONT = 1.05;
+        const FRONT = 1.05 + (g.mods.aoe || 0) * 0.006;
         for (const e of g.enemies) {
           if (!e || e.hp <= 0) continue;
           if (dist(e, p) > p.range + e.r * 0.5) continue;
@@ -1453,14 +1458,28 @@
           if (da > Math.PI) da = Math.PI * 2 - da;
           targets.push({ e, mult: da <= FRONT ? 1 : 0.45 });
         }
-        // 分裂：额外命中范围外最近的 N 个
-        const extra = g.mods.split || 0;
-        if (extra > 0) {
-          const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e))
-            .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, extra);
-          for (const e of cand) targets.push({ e, mult: 0.6 });
-        }
         pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16, max: 0.16, big: isCrit });
+      }
+      // 分裂/弹射词条：额外命中最近的 N 个（全武器通用，投射物对近战武器等价换算）
+      const es = (g.mods.split || 0)
+        + (g.weapon === 'lightning' ? 0 : (g.mods.chain || 0))
+        + (g.weapon === 'slash' ? (g.mods.projectiles || 0) : 0);
+      if (es > 0) {
+        const cand = g.enemies.filter(e => e && e.hp > 0 && !targets.some(t => t.e === e))
+          .sort((a, b) => dist(a, p) - dist(b, p)).slice(0, es);
+        for (const e of cand) targets.push({ e, mult: 0.6 });
+      }
+      // 穿透词条：沿攻击朝向额外命中（直线穿透），全武器通用
+      const ep = g.mods.pierce || 0;
+      if (ep > 0) {
+        const fx2 = Math.cos(p.face), fy2 = Math.sin(p.face);
+        const cand = g.enemies.filter(e => {
+          if (!e || e.hp <= 0 || targets.some(t => t.e === e)) return false;
+          const dx = e.x - p.x, dy = e.y - p.y;
+          if (dx * fx2 + dy * fy2 < 0) return false;
+          return Math.abs(-dx * fy2 + dy * fx2) <= 34 + e.r;
+        }).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, ep);
+        for (const e of cand) targets.push({ e, mult: 0.7 });
       }
       for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 武器基础技能：从已就绪的技能里随机放一个

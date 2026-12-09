@@ -70,6 +70,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 #choice.show{display:flex}
 #choice .ct{font-size:17px;letter-spacing:1px;margin-bottom:4px}
 #choice .cs{font-size:11px;color:#8a8a96;margin-bottom:13px}
+#cstats{display:flex;flex-wrap:wrap;gap:6px 13px;justify-content:center;align-items:center;max-width:700px;margin:0 auto 11px;font-size:11px;color:#a0a0b0}
+#cstats b{color:#e8e8f0;font-weight:600;font-size:12px}
+#cstats .mechline{width:100%;text-align:center;color:#8fa0b0;font-size:10.5px;margin-top:2px}
 #ccards{display:flex;gap:9px;width:100%;max-width:700px;justify-content:center;align-items:stretch}
 .cd{flex:1;max-width:210px;border:1.5px solid #2a2a36;border-radius:12px;background:#101016;padding:9px;display:flex;flex-direction:column;gap:5px;cursor:pointer;transition:transform .1s}
 .cd:active{transform:scale(.97)}
@@ -91,7 +94,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   .cd .af{min-height:0}
   #choice .ct{font-size:15px}
 }
-#overlay{position:absolute;inset:0;background:rgba(6,6,9,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:22px;z-index:20}
+#overlay{position:absolute;inset:0;background:rgba(6,6,9,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:22px;z-index:40}
 #overlay.show{display:flex}
 #overlay h2{font-size:19px;margin-bottom:5px;letter-spacing:1px}
 #overlay .sub{font-size:12px;color:#8a8a96;margin-bottom:18px;text-align:center;line-height:1.7}
@@ -163,12 +166,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 <div id="choice">
   <div class="ct" id="ctitle">选择一件装备</div>
   <div class="cs">每层只能选一件</div>
+  <div id="cstats"></div>
   <div id="ccards"></div>
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612091312"></script>
-<script src="unit_icons.js?v=202612091312"></script>
+<script src="engine.js?v=202612091315"></script>
+<script src="unit_icons.js?v=202612091315"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -865,6 +869,20 @@ function showChoice(){
   if(key === choiceKey){ el.classList.add('show'); return; }
   choiceKey = key;
   document.getElementById('ctitle').textContent = `深度 ${g.depth} · 选择一件装备`;
+  {
+    const pp = g.player, mc = g.mechCounts || {};
+    const mechLine = Object.keys(mc).filter(k => mc[k] > 0)
+      .map(k => { const M = DATA.MECHANICS[k]; return `${M ? M.icon + M.name : k}×${mc[k]}`; }).join('  ');
+    const wNow = (g.weapon && DATA.WEAPONS[g.weapon]) ? DATA.WEAPONS[g.weapon] : null;
+    document.getElementById('cstats').innerHTML =
+      `<span>⚔ 攻击 <b>${pp.atk}</b></span>` +
+      `<span>❤ 生命 <b>${Math.round(pp.hp)}/${pp.maxHp}</b></span>` +
+      `<span>✦ 暴击 <b>${Math.round(pp.crit)}%</b></span>` +
+      `<span>✧ 暴伤 <b>${Math.round(pp.critdmg)}%</b></span>` +
+      `<span>⏱ 攻速 <b>${(1 / pp.atkInterval).toFixed(2)}/秒</b></span>` +
+      `<span>◎ 射程 <b>${Math.round(pp.range)}</b></span>` +
+      `<div class="mechline">${wNow ? wNow.icon + wNow.name + ' · ' : ''}${mechLine || '尚无机制'}</div>`;
+  }
   document.getElementById('ccards').innerHTML = g.choices.map((it, i) => {
     const cur = g.gear[it.slot];
     const diff = Math.round(E.itemScore(it) - (cur ? E.itemScore(cur) : 0));
@@ -1018,6 +1036,7 @@ function showOver(){
   if(g.win){
     ovShow(`<h2 style="color:#ffd75c">通关！</h2>
       <div class="stat">深度 <b>${DATA.TUNE.maxDepth}</b> 全部清空<br>击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b><br>
+      用时 <b>${Math.floor(g.time/60)} 分 ${String(Math.floor(g.time%60)).padStart(2,'0')} 秒</b><br>
       共鸣：${g.bonds.map(b=>b.name).join(' · ') || '无'}</div>
       <button class="btn2" id="again">再来一局</button>`, ov => {
       document.getElementById('again').onclick = () => { ov.className=''; restart(); };
@@ -1026,6 +1045,7 @@ function showOver(){
     ovShow(`<h2 style="color:#e07070">你死了</h2>
       <div class="stat">止步深度 <b>${g.depth}</b> / ${DATA.TUNE.maxDepth}<br>
       击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b><br>
+      用时 <b>${Math.floor(g.time/60)} 分 ${String(Math.floor(g.time%60)).padStart(2,'0')} 秒</b><br>
       共鸣：${g.bonds.map(b=>b.name).join(' · ') || '无'}</div>
       <div class="stat" style="font-size:11px;color:#6a6a76">装备：${DATA.SLOTS.map(s=>g.gear[s]?`<span style="color:${g.gear[s].color}">${g.gear[s].name}</span>`:'—').join(' · ')}</div>
       <button class="btn2" id="again">再来一局</button>`, ov => {

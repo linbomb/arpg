@@ -192,7 +192,7 @@ for (const k in ITEM_ICONS){ const im = new Image(); im.src = ITEM_ICONS[k]; ICO
 const NO_MECH = { icon: '', name: '', tier: 0, desc: '', up: { name: '', desc: '' } };
 const MECH = k => (k && DATA.MECHANICS[k]) || NO_MECH;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-let W = 0, H = 0, DPR = Math.min(2, devicePixelRatio || 1);
+let W = 0, H = 0, DPR = Math.min(1.5, devicePixelRatio || 1);
 function resize(){ W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR;
   cv.style.width = W+'px'; cv.style.height = H+'px'; ctx.setTransform(DPR,0,0,DPR,0,0); syncView(); }
 // 把可视范围告诉引擎：怪物只在屏幕外生成
@@ -772,52 +772,40 @@ function enemyEyes(kind, er){
   }
 }
 
-let bgCv = null, bgCx = null, bgOx = 0, bgOy = 0, bgW = 0, bgH = 0;
 function drawBgLayer(vw, vh){
   const G = 120;
-  const needW = vw + G*2, needH = vh + G*2;
-  const ox = Math.floor((cam.x - needW/2)/G)*G;
-  const oy = Math.floor((cam.y - needH/2)/G)*G;
-  const w = Math.ceil(needW/G)*G, h = Math.ceil(needH/G)*G;
-  if (!bgCv) { bgCv = document.createElement('canvas'); bgCx = bgCv.getContext('2d'); }
-  if (ox !== bgOx || oy !== bgOy || w !== bgW || h !== bgH) {
-    bgOx = ox; bgOy = oy; bgW = w; bgH = h;
-    bgCv.width = w; bgCv.height = h;
-    const c = bgCx;
-    c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,w,h);
-    c.translate(-ox, -oy);
-    const x0 = ox/G, x1 = (ox+w)/G, y0 = oy/G, y1 = (oy+h)/G;
-    for(let gx=x0; gx<x1; gx++) for(let gy=y0; gy<y1; gy++){
-      c.fillStyle = ((gx+gy)&1) ? '#0a0a0d' : '#0d0d11';
-      c.fillRect(gx*G, gy*G, G, G);
-    }
-    c.strokeStyle = '#131318'; c.lineWidth = 1; c.beginPath();
-    for(let x=x0*G; x<=x1*G; x+=G){ c.moveTo(x, y0*G); c.lineTo(x, y1*G); }
-    for(let y=y0*G; y<=y1*G; y+=G){ c.moveTo(x0*G, y); c.lineTo(x1*G, y); }
-    c.stroke();
-    for(let gx=x0; gx<x1; gx++) for(let gy=y0; gy<y1; gy++){
-      const hh = hash2(gx, gy); if(hh < 0.44) continue;
-      const px = gx*G + hash2(gx+71, gy+13)*G, py = gy*G + hash2(gx+29, gy+97)*G;
-      const tt = hash2(gx+5, gy+7);
-      if(tt < 0.30){
-        const rr = 4 + hash2(gx+3, gy+11)*6;
-        c.fillStyle = '#1b1b22'; c.beginPath(); c.ellipse(px, py, rr, rr*0.78, hash2(gx,gy)*3, 0, 6.283); c.fill();
-        c.fillStyle = '#25252d'; c.beginPath(); c.ellipse(px-rr*0.2, py-rr*0.25, rr*0.5, rr*0.34, 0, 0, 6.283); c.fill();
-      } else if(tt < 0.62){
-        c.strokeStyle = '#1a291d'; c.lineWidth = 1.6;
-        for(let k=0;k<4;k++){ const a = -1.2 + k*0.35 + hash2(gx+k,gy)*0.4;
-          c.beginPath(); c.moveTo(px+k*2-3, py);
-          c.quadraticCurveTo(px+k*2-3+Math.cos(a)*6, py-8, px+k*2-3+Math.cos(a)*10, py-13); c.stroke(); }
-      } else if(tt < 0.82){
-        c.strokeStyle = '#14141a'; c.lineWidth = 1.4; c.beginPath();
-        c.moveTo(px-10, py); c.lineTo(px-3, py+4); c.lineTo(px+4, py-2); c.lineTo(px+11, py+5); c.stroke();
-      } else {
-        c.fillStyle = 'rgba(90,20,26,.28)';
-        c.beginPath(); c.ellipse(px, py, 7+hash2(gx+9,gy)*6, 4+hash2(gx,gy+9)*4, 0, 0, 6.283); c.fill();
-      }
+  const x0 = Math.floor((cam.x - vw/2)/G)-1, x1 = Math.ceil((cam.x + vw/2)/G)+1;
+  const y0 = Math.floor((cam.y - vh/2)/G)-1, y1 = Math.ceil((cam.y + vh/2)/G)+1;
+  const c = ctx;
+  for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
+    c.fillStyle = ((gx+gy)&1) ? '#0a0a0d' : '#0d0d11';
+    c.fillRect(gx*G, gy*G, G, G);
+  }
+  c.strokeStyle = '#131318'; c.lineWidth = 1; c.beginPath();
+  for(let x=x0*G; x<=x1*G; x+=G){ c.moveTo(x, y0*G); c.lineTo(x, y1*G); }
+  for(let y=y0*G; y<=y1*G; y+=G){ c.moveTo(x0*G, y); c.lineTo(x1*G, y); }
+  c.stroke();
+  for(let gx=x0; gx<=x1; gx++) for(let gy=y0; gy<=y1; gy++){
+    const hh = hash2(gx, gy); if(hh < 0.44) continue;
+    const px = gx*G + hash2(gx+71, gy+13)*G, py = gy*G + hash2(gx+29, gy+97)*G;
+    const tt = hash2(gx+5, gy+7);
+    if(tt < 0.30){
+      const rr = 4 + hash2(gx+3, gy+11)*6;
+      c.fillStyle = '#1b1b22'; c.beginPath(); c.ellipse(px, py, rr, rr*0.78, hash2(gx,gy)*3, 0, 6.283); c.fill();
+      c.fillStyle = '#25252d'; c.beginPath(); c.ellipse(px-rr*0.2, py-rr*0.25, rr*0.5, rr*0.34, 0, 0, 6.283); c.fill();
+    } else if(tt < 0.62){
+      c.strokeStyle = '#1a291d'; c.lineWidth = 1.6;
+      for(let k=0;k<4;k++){ const a = -1.2 + k*0.35 + hash2(gx+k,gy)*0.4;
+        c.beginPath(); c.moveTo(px+k*2-3, py);
+        c.quadraticCurveTo(px+k*2-3+Math.cos(a)*6, py-8, px+k*2-3+Math.cos(a)*10, py-13); c.stroke(); }
+    } else if(tt < 0.82){
+      c.strokeStyle = '#14141a'; c.lineWidth = 1.4; c.beginPath();
+      c.moveTo(px-10, py); c.lineTo(px-3, py+4); c.lineTo(px+4, py-2); c.lineTo(px+11, py+5); c.stroke();
+    } else {
+      c.fillStyle = 'rgba(90,20,26,.28)';
+      c.beginPath(); c.ellipse(px, py, 7+hash2(gx+9,gy)*6, 4+hash2(gx,gy+9)*4, 0, 0, 6.283); c.fill();
     }
   }
-  ctx.drawImage(bgCv, bgOx, bgOy, bgW, bgH);
 }
 
 function draw(){

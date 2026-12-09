@@ -887,6 +887,72 @@ function enemyEyes(kind, er){
   }
 }
 
+/* 掉落物光晕 / 名字精灵缓存 */
+const GLOW_SPR = new Map();
+function glowSprite(color){
+  let cv = GLOW_SPR.get(color);
+  if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d');
+  const rg = c.createRadialGradient(32, 32, 2, 32, 32, 30);
+  rg.addColorStop(0, color); rg.addColorStop(0.35, color + 'aa'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = rg; c.fillRect(0, 0, 64, 64);
+  GLOW_SPR.set(color, cv);
+  return cv;
+}
+const NAME_SPR = new Map();
+function nameSprite(name, color){
+  const key = name + '|' + color;
+  let sp = NAME_SPR.get(key);
+  if (sp) return sp;
+  const cv = document.createElement('canvas');
+  let c = cv.getContext('2d');
+  c.font = '9px -apple-system,sans-serif';
+  const w = Math.ceil(c.measureText(name).width) + 2, h = 12;
+  const SS = 2;
+  cv.width = w * SS; cv.height = h * SS;
+  c = cv.getContext('2d');
+  c.scale(SS, SS);
+  c.font = '9px -apple-system,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = color; c.fillText(name, w/2, h/2);
+  sp = { cv, w, h };
+  if (NAME_SPR.size > 500) NAME_SPR.clear();
+  NAME_SPR.set(key, sp);
+  return sp;
+}
+
+/* 伤害数字精灵缓存：文字只渲染一次，之后每帧 drawImage */
+const NUM_SPR = new Map();
+function numSprite(txt, color, crit){
+  const key = txt + '|' + color + (crit ? '|c' : '');
+  let sp = NUM_SPR.get(key);
+  if (sp) return sp;
+  const size = crit ? 21 : 15;
+  const pad = crit ? 16 : 6;
+  const cv = document.createElement('canvas');
+  let c = cv.getContext('2d');
+  c.font = `bold ${size}px -apple-system,sans-serif`;
+  const tw = Math.ceil(c.measureText(txt).width);
+  const w = tw + pad * 2, h = Math.ceil(size * 1.35) + pad * 2;
+  const SS = 2;
+  cv.width = w * SS; cv.height = h * SS;
+  c = cv.getContext('2d');
+  c.scale(SS, SS);
+  c.font = `bold ${size}px -apple-system,sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (crit) { c.shadowColor = color; c.shadowBlur = 9; }
+  c.lineWidth = 3.4; c.strokeStyle = 'rgba(0,0,0,.72)';
+  c.strokeText(txt, w/2, h/2);
+  const tg = c.createLinearGradient(0, h/2 - size*0.6, 0, h/2 + size*0.4);
+  tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.55, color); tg.addColorStop(1, color);
+  c.shadowBlur = 0; c.fillStyle = tg;
+  c.fillText(txt, w/2, h/2);
+  sp = { cv, w, h };
+  if (NUM_SPR.size > 512) NUM_SPR.clear();
+  NUM_SPR.set(key, sp);
+  return sp;
+}
+
 function drawBgLayer(vw, vh){
   const G = 120;
   const x0 = Math.floor((cam.x - vw/2)/G)-1, x1 = Math.ceil((cam.x + vw/2)/G)+1;
@@ -947,34 +1013,32 @@ function draw(){
   const eL = cam.x - VIEW_W/2 - 80, eR = cam.x + VIEW_W/2 + 80;
   const eT = cam.y - VIEW_H/2 - 80, eB = cam.y + VIEW_H/2 + 80;
 
-  // 掉落物（地上，需要走过去捡）
+  // 掉落物（地上，需要走过去捡）：光晕/名字都用预渲染精灵，避免逐件 shadowBlur
   for(const d of g.drops){
     if (d.x < vL || d.x > vR || d.y < vT || d.y > vB) continue;
     const fade = d.life < 3 ? (Math.sin(g.time*14)*0.5+0.5)*0.9+0.1 : 1;
     const s2 = 1 + Math.sin(g.time*4 + d.bob)*0.12;
-    ctx.save();
+    const glow = glowSprite(d.item.color);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade * 0.85;
+    const gs = 56 * s2;
+    ctx.drawImage(glow, d.x - gs/2, d.y - gs/2, gs, gs);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = fade;
-    ctx.translate(d.x, d.y);
-    ctx.shadowColor = d.item.color; ctx.shadowBlur = 16;
-    ctx.scale(s2, s2);
     const ic = d.item.img && ICON_IMG[d.item.img];
     if (ic && ic.complete && ic.naturalWidth) {
-      ctx.shadowBlur = 12;
-      ctx.drawImage(ic, -12, -12, 24, 24);
+      const is = 24 * s2;
+      ctx.drawImage(ic, d.x - is/2, d.y - is/2, is, is);
     } else {
       ctx.fillStyle = d.item.color;
-      ctx.beginPath(); ctx.arc(0,0,7,0,6.283); ctx.fill();
-      ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(d.x, d.y, 7*s2, 0, 6.283); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.7)';
-      ctx.beginPath(); ctx.arc(-2,-2,2.4,0,6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(d.x-2*s2, d.y-2*s2, 2.4*s2, 0, 6.283); ctx.fill();
     }
-    ctx.restore();
-    // 装备名
+    // 装备名（精灵缓存）
+    const ns = nameSprite(d.item.name, d.item.color);
     ctx.globalAlpha = fade;
-    ctx.fillStyle = d.item.color;
-    ctx.font = '9px -apple-system,sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(d.item.name, d.x, d.y - 14);
+    ctx.drawImage(ns.cv, d.x - ns.w/2, d.y - 14 - ns.h, ns.w, ns.h);
     ctx.globalAlpha = 1;
   }
 
@@ -1195,20 +1259,15 @@ function draw(){
     if (f.x < vL || f.x > vR || f.y < vT || f.y > vB) continue;
     const a = f.life/f.max;
     if(f.t === 'text'){
+      // 伤害数字：预渲染成精灵缓存，每帧只需一次 drawImage
       const k = Math.min(1, a * 1.7);
       const pop = f.pop ? (1 + (1 - Math.min(1, (1 - a) * 5)) * 0.55) : 1;
-      const size = (f.crit ? 21 : 15) * pop;
       const yy = f.y - (1-a)*32;
+      const sp = numSprite(f.txt, f.color, f.crit);
       ctx.globalAlpha = k;
-      ctx.font = `bold ${size}px -apple-system,sans-serif`; ctx.textAlign = 'center';
-      ctx.lineWidth = 3.4; ctx.strokeStyle = 'rgba(0,0,0,.72)';
-      ctx.strokeText(f.txt, f.x, yy);
-      const tg = ctx.createLinearGradient(f.x, yy - size, f.x, yy + 3);
-      tg.addColorStop(0, '#ffffff'); tg.addColorStop(0.55, f.color); tg.addColorStop(1, f.color);
-      ctx.fillStyle = tg;
-      if (f.crit) { ctx.shadowColor = f.color; ctx.shadowBlur = 13; }
-      ctx.fillText(f.txt, f.x, yy);
-      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+      const dw = sp.w * pop, dh = sp.h * pop;
+      ctx.drawImage(sp.cv, f.x - dw*0.5, yy - dh*0.56, dw, dh);
+      ctx.globalAlpha = 1;
     } else if(f.t === 'spark'){
       const p2 = g.player;
       const ang = (f.ang !== undefined) ? f.ang : Math.atan2(f.y - p2.y, f.x - p2.x);

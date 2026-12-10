@@ -614,7 +614,7 @@
     '短剑': [
       { id: 'dash',   name: '突进',   tier: '小', cd: 3.0,  w: 3, dist: 18, rmul: 2.2, desc: '短CD机动：向前突进，穿过沿途敌人' },
       { id: 'flurry', name: '连斩',   tier: '中', cd: 6.0,  w: 2, mult: 2.4, rmul: 0.9, desc: '中CD爆发：连续快斩，240% 伤害' },
-      { id: 'storm',  name: '剑舞',   tier: '大', cd: 9.0, w: 2, mult: 0.6, hits: 4, radius: 48, rmul: 1.0, self: 1, desc: '大招：身周剑舞，半径 48 内连斩 4 次，每次 60%' }
+      { id: 'storm',  name: '剑舞',   tier: '大', cd: 9.0, w: 2, mult: 0.6, hits: 4, radius: 48, rmul: 1.0, self: 1, desc: '大招：身周剑舞，环身连斩 4 次，每次 60%' }
     ],
     '战斧': [
       { id: 'quake',     name: '震地',   tier: '小', cd: 3.0,  w: 3, radius: 34, mult: 0.5, knock: 9, rmul: 0.9, desc: '短CD：砸地，半径内 50% 伤害并击退' },
@@ -624,7 +624,7 @@
     '匕首': [
       { id: 'backstab', name: '背刺', tier: '小', cd: 2.6,  w: 3, mult: 1.0, rmul: 0.85, desc: '短CD：贴身快刺 100%，收招极快' },
       { id: 'poison',   name: '毒刃', tier: '中', cd: 6.0,  w: 2, mult: 0.5, dur: 5, rmul: 0.85, desc: '中CD：命中后中毒 5 秒持续掉血' },
-      { id: 'storm',    name: '千刃', tier: '大', cd: 9.0, w: 2, mult: 0.55, hits: 4, radius: 50, rmul: 1.0, self: 1, desc: '大招：半径 50 内连斩 4 次，每次 55%' }
+      { id: 'storm',    name: '千刃', tier: '大', cd: 9.0, w: 2, mult: 0.55, hits: 4, radius: 50, rmul: 1.0, self: 1, desc: '大招：环身千刃连斩 4 次，每次 55%' }
     ],
     '长枪': [
       { id: 'pierce', name: '贯穿',   tier: '小', cd: 3.0,  w: 3, len: 115, width: 70, mult: 0.75, rmul: 1.15, desc: '短CD：向前贯穿整条直线' },
@@ -650,7 +650,7 @@
     '飞刀': [
       { id: 'fanBlades',  name: '刀扇',     tier: '小', cd: 3.0,  w: 3, mult: 0.38, n: 5, rmul: 0.95, desc: '短CD：扇形甩出 5 把飞刀，每把 38%' },
       { id: 'poisonDart', name: '毒镖',     tier: '中', cd: 6.0,  w: 2, mult: 0.7, dur: 5, rmul: 1.15, desc: '中CD：远距离毒镖，命中后中毒 5 秒' },
-      { id: 'bladeStorm', name: '飞刀风暴', tier: '大', cd: 9.0, w: 2, radius: 60, hits: 5, mult: 0.45, rmul: 0.7, self: 1, desc: '大招：身周飞刀风暴，半径 60 内 5 次 45%' }
+      { id: 'bladeStorm', name: '飞刀风暴', tier: '大', cd: 9.0, w: 2, radius: 60, hits: 5, mult: 0.45, rmul: 0.7, self: 1, desc: '大招：身周飞刀风暴，环身连斩 5 次，每次 45%' }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -1643,12 +1643,19 @@
       for (const e2 of g.enemies.slice()) {
         if (e2 && e2.hp > 0 && e2 !== e && dist(e2, e) <= 70) {
           pushFx(g, { t: 'lightning', x: e.x, y: e.y, x2: e2.x, y2: e2.y, life: 0.16, max: 0.16 });
-          dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true });
+          dealDamage(g, e2, dmg * 0.5, { silent: false, noChain: true, src: '传说·雷鸣' });
         }
       }
       pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
     }
     e.hp -= dmg; e.flash = 0.14;
+    // 测试用：伤害来源归因（仅在 g._dmgBy 存在时记录，正式流程不设此字段，不影响数值）
+    if (g._dmgBy) {
+      const src = (opts && opts.src) || g._curSrc || '其他';
+      const o = g._dmgBy[src] || (g._dmgBy[src] = { dmg: 0, hits: 0, crit: 0, kills: 0, overkill: 0 });
+      o.dmg += dmg; o.hits++; if (crit) o.crit++;
+      if (e.hp <= 0) { o.kills++; o.overkill += Math.max(0, -e.hp); }
+    }
     // 击退（毒等持续伤害不推怪）
     const p = g.player;
     const dx = e.x - p.x, dy = e.y - p.y;
@@ -1678,51 +1685,74 @@
     return dmg;
   }
 
+  /* 自身范围技的实际生效半径：技能自带 radius 与普攻射程取大，
+     否则近距武器（射程 > 半径）的怪永远站在圈外，大招既放不出也打不到 */
+  function selfRadius(p, s) {
+    const r = s.radius || 60;
+    return s.hitAll || s.id === 'storm' || s.id === 'bladeStorm' ? Math.max(r, p.range * 1.05) : r;
+  }
+
+  // 测试用：记录技能没能释放的原因（仅在 g._skStat 存在时生效，正式流程不设此字段，不影响数值）
+  function skWhy(g, k) {
+    if (!g._skStat) return;
+    const w = g._skStat.why || (g._skStat.why = {});
+    const key = g._skSite ? g._skSite + '｜' + k : k;
+    w[key] = (w[key] || 0) + 1;
+  }
+
   /* 武器基础技能结算：挑一个冷却就绪的技能释放，各技能效果互不相同 */
   function applyWeaponSkill(g, p, near, dmg, isCrit, sks) {
     if (!sks || !sks.length) return;
+    // 测试用：技能尝试/未释放原因统计（仅在 g._skStat 存在时记录，正式流程不设此字段）
+    if (g._skStat) {
+      g._skStat.try++;
+      const tb = g._skStat.tryBy || (g._skStat.tryBy = {});
+      const site = g._skSite || '未标记';
+      tb[site] = (tb[site] || 0) + 1;
+    }
     // 技能动作没播完不放下一个，避免多个技能叠在一起
-    if (g.time < (p.skLock || 0)) return;
+    if (g.time < (p.skLock || 0)) { skWhy(g, '动作未播完'); return; }
     if (!near || near.hp <= 0) {
       // 主目标已死：只能另选「攻击范围内」的怪，避免技能打到射程外的目标
       near = nearestEnemy(g);
       if (near && dist(near, p) > p.range + near.r) near = null;
     }
-    if (!near) return;
+    if (!near) { skWhy(g, '范围内无怪'); return; }
     const cd = p.skCd || (p.skCd = {});
     let pool = [], total = 0;
     for (const s of sks) {
-      if (g.time < (cd[s.id] || 0)) continue;
+      if (g.time < (cd[s.id] || 0)) { skWhy(g, s.name + '·冷却中'); continue; }
       // 释放条件：目标在普攻射程附近即可（技能自己的 rmul 只决定效果范围，不当硬门槛）
-      if (!s.self && near && dist(near, p) > p.range * 1.1 + near.r) continue;
+      if (!s.self && near && dist(near, p) > p.range * 1.1 + near.r) { skWhy(g, s.name + '·目标过远'); continue; }
       // 位移技能（突进/突刺）只在近战流派 + 普攻够不到时使用
       if ((s.rmul || 1) >= 1.8) {
-        if (g.weapon !== 'slash' && g.weapon !== 'whirl') continue;   // 远程流派不突进，保持站位
-        if (near && dist(near, p) <= p.range) continue;               // 够得到就不用冲
+        if (g.weapon !== 'slash' && g.weapon !== 'whirl') { skWhy(g, s.name + '·远程不突进'); continue; }   // 远程流派不突进，保持站位
+        if (near && dist(near, p) <= p.range) { skWhy(g, s.name + '·够得着不用冲'); continue; }               // 够得到就不用冲
         let crowd = 0;                                                // 怪多时不主动冲进包围圈
         for (const e3 of g.enemies) if (e3 && e3.hp > 0 && dist(e3, p) <= p.range * 2.5) crowd++;
-        if (crowd > 3) continue;
+        if (crowd > 3) { skWhy(g, s.name + '·周围怪太多'); continue; }
       }
       // 自身范围技（剑舞/千刃/旋风斩/飞刀风暴）：周围没怪就别浪费 CD
       if (s.self) {
         let cntS = 0;
-        const rr = (s.radius || 60);
+        const rr = selfRadius(p, s);   // 与技能实际生效半径一致，避免门槛比伤害范围还大
         for (const e4 of g.enemies) { if (e4 && e4.hp > 0 && dist(e4, p) <= rr + e4.r) { cntS++; if (cntS >= 2) break; } }
-        if (cntS < 1) continue;
+        if (cntS < 1) { skWhy(g, s.name + '·身边无怪'); continue; }
       }
       // 后跃只在被围住时才用，否则单怪时会自己跳开又冲回来
       if (s.id === 'blink') {
         let around = 0;
         for (const e2 of g.enemies) if (e2 && e2.hp > 0 && dist(e2, p) <= p.range) around++;
-        if (around < 2) continue;
+        if (around < 2) { skWhy(g, s.name + '·没被围'); continue; }
       }
       pool.push(s); total += (s.w || 1);
     }
-    if (!pool.length) return;
+    if (!pool.length) { if (g._skStat) g._skStat.noPool++; return; }
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
     g._curSkill = sk.name;
+    g._curSrc = sk.name;   // 测试用：技能伤害归因
     if (g._castBy) g._castBy[sk.name] = (g._castBy[sk.name]||0) + 1;
     // 手感：技能按 CD 分档给屏幕震动 + 顿帧 + 手机振动
     if (!g.noFx) {
@@ -1830,7 +1860,7 @@
       pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
     } else if (sk.id === 'storm') {
       // 匕首·千刃：周围一圈多段伤害
-      const _rad = Math.max(sk.radius, p.range * 1.05);
+      const _rad = selfRadius(p, sk);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0) continue;
         if (dist(e, p) > _rad + e.r) continue;
@@ -2028,7 +2058,7 @@
       pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
     } else if (sk.id === 'bladeStorm') {
       // 飞刀·飞刀风暴：环身多段
-      const _rad = Math.max(sk.radius, p.range * 1.05);
+      const _rad = selfRadius(p, sk);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0) continue;
         if (dist(e, p) > _rad + e.r) continue;
@@ -2042,6 +2072,7 @@
       if (_st) { _st.hits += g._dmgN; if (g._dmgN === 0) _st.zero++; }
       g._dmgN = null;
     }
+    g._curSrc = null;   // 技能归因窗口结束
   }
 
   function killEnemy(g, e) {
@@ -2104,7 +2135,7 @@
         for (const e2 of g.enemies.slice()) {
           if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= 95) {
             e2._blastDepth = bd + 1;
-            dealDamage(g, e2, blast, {});
+            dealDamage(g, e2, blast, { src: '传说·尸爆' });
           }
         }
         g.shake = Math.min(2.4, (g.shake || 0) + 0.5);
@@ -2217,7 +2248,13 @@
       const lvMult = 1 + (n - 1) * 0.28;
       const tm = TRIG_MOD[trigger] || 1;
       const cp = mechClassPenalty(g, key) * mechConflictPenalty(g, key);
-      fn(g, { target, dmg: baseDmg * tm * cp, power: lvMult * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
+      // 测试用：机制触发次数 + 伤害来源标记（仅在 g._mechBy / g._dmgBy 存在时生效）
+      if (g._mechBy) g._mechBy[key] = (g._mechBy[key] || 0) + 1;
+      const _prevSrc = g._curSrc;
+      g._curSrc = '机制·' + ((MECHANICS[key] || {}).name || key);
+      try {
+        fn(g, { target, dmg: baseDmg * tm * cp, power: lvMult * bond * cp * (1 + (g.up.mechBoost || 0) * 0.12), crit: !!crit, bonus: 0 });
+      } finally { g._curSrc = _prevSrc; }
     }
   }
 
@@ -2543,7 +2580,7 @@
           pushFx(g, { t: 'lightning', x: g._tsX, y: g._tsY, x2: p.x, y2: p.y, life: 0.2, max: 0.2 });
           for (const e of g.enemies.slice()) {
             if (e && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 58) {
-              dealDamage(g, e, p.atk * 0.35, {});
+              dealDamage(g, e, p.atk * 0.35, { src: '传说·雷霆步' });
             }
           }
           pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffe680', life: 0.22, max: 0.22, r: 58 });
@@ -2567,7 +2604,7 @@
           pushFx(g, { t: 'meteor', x: tgt.x, y: tgt.y, r: R, life: 0.45, max: 0.45, big: true });
           for (const e of g.enemies.slice()) {
             if (e && e.hp > 0 && Math.hypot(e.x - tgt.x, e.y - tgt.y) <= R + e.r) {
-              dealDamage(g, e, p.atk * 2.0, {});
+              dealDamage(g, e, p.atk * 2.0, { src: '传说·陨星' });
             }
           }
           g.shake = Math.min(3.2, (g.shake || 0) + 1.9);
@@ -2621,7 +2658,7 @@
             const dx = rf.x - e.x, dy = rf.y - e.y, dd = Math.hypot(dx, dy) || 1;
             if (dd <= 110) {
               e.x += dx / dd * 46 * dt; e.y += dy / dd * 46 * dt;
-              if (dmgOn) dealDamage(g, e, p.atk * 0.8, {});
+              if (dmgOn) dealDamage(g, e, p.atk * 0.8, { src: '裂隙' });
             }
           }
           pushFx(g, { t: 'rift', x: rf.x, y: rf.y, rot: rf.t * 2.4, r: 62, life: 0.14, max: 0.14 });
@@ -2642,7 +2679,9 @@
       const sks0 = weaponSkills(g);
       if (sks0 && sks0.some(sk0 => (sk0.rmul || 1) >= 1.8 && (g.time >= ((p.skCd || {})[sk0.id] || 0))
           && dist(near, p) <= p.range * (sk0.rmul || 1) + near.r)) {
+        if (g._skStat) g._skSite = '追击';
         applyWeaponSkill(g, p, near, p.atk * (p.weaponMult || 1), false, sks0);
+        if (g._skStat) g._skSite = null;
       }
     }
     if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
@@ -2801,6 +2840,8 @@
         }
       }
       g._curSkill = '普攻';
+      g._curSrc = '普攻';
+      if (g._atkStat) { g._atkStat.atk++; if (isCrit) g._atkStat.crit++; }
       for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 传说·龙息：扇形火焰
       if (hasUnique(g, 'dragonbreath') && g.rng() < 0.22) {
@@ -2812,14 +2853,16 @@
           let da = Math.abs(Math.atan2(dy, dx) - p.face);
           if (da > Math.PI) da = Math.PI * 2 - da;
           if (da > 0.62) continue;
-          dealDamage(g, e, dmg * 1.5, { crit: isCrit });
+          dealDamage(g, e, dmg * 1.5, { crit: isCrit, src: '传说·龙息' });
           e.poisonT = Math.max(e.poisonT || 0, 2);
           e.poisonDmg = Math.max(e.poisonDmg || 0, dmg * 0.2);
           e.poisonTick = 0.5;
         }
       }
       // 武器基础技能：从已就绪的技能里随机放一个
+      if (g._skStat) g._skSite = '普攻后';
       applyWeaponSkill(g, p, near, dmg, isCrit, weaponSkills(g));
+      if (g._skStat) g._skSite = null;
       // 机制：onHit / onCrit
       triggerMechs(g, 'onHit', near, dmg, isCrit);
       if (isCrit) triggerMechs(g, 'onCrit', near, dmg, true);
@@ -2833,8 +2876,9 @@
       if (hasUnique(g, 'mirror') && near && g.rng() < 0.25) {
         const mxx = p.x - Math.cos(p.face) * 36, myy = p.y - Math.sin(p.face) * 36;
         pushFx(g, { t: 'mirror', x: mxx, y: myy, ang: p.face, life: 0.32, max: 0.32 });
-        for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * 0.7, {}); }
+        for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * 0.7, { src: '传说·镜像' }); }
       }
+      g._curSrc = null;   // 归因窗口结束：后面未标记的伤害一律记为「其他」，便于发现漏标来源
     }
 
     /* --- 敌人行动 --- */
@@ -2850,7 +2894,7 @@
         e.poisonTick = (e.poisonTick || 0) - dt;
         if (e.poisonTick <= 0) {
           e.poisonTick = 0.5;
-          dealDamage(g, e, e.poisonDmg || 1, { silent: true, noKnock: true, noChain: true });
+          dealDamage(g, e, e.poisonDmg || 1, { silent: true, noKnock: true, noChain: true, src: '毒伤' });
           pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 4, txt: '毒', color: '#7dff9b', life: 0.5, max: 0.5 });
         }
         if (e.hp <= 0) continue;
@@ -2868,7 +2912,7 @@
           pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#ff8a3a', life: 0.34, max: 0.34, r: R });
           pushFx(g, { t: 'corpseblast', x: e.x, y: e.y, r: R, life: 0.34, max: 0.34 });
           for (const e2 of g.enemies.slice()) {
-            if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true });
+            if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true, src: '自爆波及' });
           }
           if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, Math.min(e.atk, 26)); if (g.over) return; }
           g.shake = Math.min(3, (g.shake || 0) + 0.6);
@@ -2921,7 +2965,7 @@
             pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#ff8a3a', life: 0.34, max: 0.34, r: R });
             pushFx(g, { t: 'corpseblast', x: e.x, y: e.y, r: R, life: 0.34, max: 0.34 });
             for (const e2 of g.enemies.slice()) {
-              if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true });
+              if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true, src: '自爆波及' });
             }
             if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, e.atk); if (g.over) return; }
             g.shake = Math.min(3, (g.shake || 0) + 0.7);
@@ -3008,7 +3052,7 @@
         if (e && e.hp > 0 && dist(e, m) < e.r + 14) {
           const mR = g.syn.has('mineBlast') ? 111 : 60;   // 地爆：半径 +85%
           for (const e2 of g.enemies.slice()) {
-            if (e2 && e2.hp > 0 && dist(e2, m) < mR) dealDamage(g, e2, m.dmg);
+            if (e2 && e2.hp > 0 && dist(e2, m) < mR) dealDamage(g, e2, m.dmg, { src: '地雷' });
           }
           pushFx(g, { t: 'ring', x: m.x, y: m.y, color: '#ff8040', life: 0.3, max: 0.3, r: mR });
           g.mines.splice(i, 1);
@@ -3018,7 +3062,7 @@
               const m2 = g.mines[mj];
               if (!m2 || dist(m2, m) > 110) continue;
               const mR2 = g.syn.has('mineBlast') ? 111 : 60;
-              for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) < mR2) dealDamage(g, e3, m2.dmg);
+              for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) < mR2) dealDamage(g, e3, m2.dmg, { src: '地雷' });
               pushFx(g, { t: 'ring', x: m2.x, y: m2.y, color: '#ffa060', life: 0.3, max: 0.3, r: mR2 });
               g.mines.splice(mj, 1);
             }
@@ -3028,7 +3072,7 @@
             for (let mi = g.mines.length - 1; mi >= 0; mi--) {
               const m2 = g.mines[mi];
               if (dist(m2, m) <= 90) {
-                for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) <= 60) dealDamage(g, e3, m2.dmg);
+                for (const e3 of g.enemies.slice()) if (e3 && e3.hp > 0 && dist(e3, m2) <= 60) dealDamage(g, e3, m2.dmg, { src: '地雷' });
                 pushFx(g, { t: 'ring', x: m2.x, y: m2.y, color: '#ff8040', life: 0.3, max: 0.3, r: 60 });
                 g.mines.splice(mi, 1);
               }
@@ -3046,7 +3090,7 @@
       if (s.life <= 0) {
         // 自爆仆从
         if (g.syn && g.syn.has('summonBomb')) {
-          for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, s) <= 65) dealDamage(g, e, s.dmg * 2);
+          for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, s) <= 65) dealDamage(g, e, s.dmg * 2, { src: '召唤物自爆' });
           pushFx(g, { t: 'ring', x: s.x, y: s.y, color: '#b9a0f0', life: 0.3, max: 0.3, r: 65 });
         }
         g.summons.splice(i, 1); continue;
@@ -3082,7 +3126,7 @@
       s.cd -= dt;
       if (tgt && s.cd <= 0 && td < 90) {
         s.cd = 0.8;
-        const d = dealDamage(g, tgt, s.dmg);
+        const d = dealDamage(g, tgt, s.dmg, { src: '召唤物' });
         pushFx(g, { t: 'line', x: s.x, y: s.y, x2: tgt.x, y2: tgt.y, color: '#c0a8ff', life: 0.12, max: 0.12 });
         // 血契：召唤物伤害吸血
         if (g.syn && g.syn.has('bloodPact')) {
@@ -3246,14 +3290,14 @@
       // 质变·荆棘：护盾破碎时对周围造成最大生命 40% 伤害
       if (r.shield <= 0 && absorb > 0 && g.mut && g.mut.has('shield')) {
         const thorn = Math.round(p.maxHp * 0.4);
-        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 105) dealDamage(g, e, thorn);
+        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 105) dealDamage(g, e, thorn, { src: '质变·荆棘' });
         pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#7ee0a0', life: 0.4, max: 0.4, r: 105 });
         pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '荆棘!', color: '#7ee0a0', life: 1, max: 1 });
       }
       // 盾爆：护盾被打破时炸一圈
       if (r.shield <= 0 && g.syn && g.syn.has('shieldBomb')) {
         const bombMult = g.up.master === 'guardian' ? 7.5 : 3;
-        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 85) dealDamage(g, e, absorb * bombMult);
+        for (const e of g.enemies.slice()) if (e && e.hp > 0 && dist(e, p) <= 85) dealDamage(g, e, absorb * bombMult, { src: '盾爆' });
         pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#8ab4ff', life: 0.35, max: 0.35, r: 85 });
       }
     }
@@ -3264,7 +3308,7 @@
       if (g.res.thornsPct > 0) {
         const back = Math.max(1, Math.round(dmg * g.res.thornsPct));
         for (const e of g.enemies.slice()) {
-          if (e && e.hp > 0 && dist(e, p) <= 80) dealDamage(g, e, back);
+          if (e && e.hp > 0 && dist(e, p) <= 80) dealDamage(g, e, back, { src: '荆棘反伤' });
         }
         pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0a05c', life: 0.28, max: 0.28, r: 80 });
       }
@@ -3272,7 +3316,7 @@
       // 反伤：对攻击者周围造成伤害
       if (r.thorns > 0) {
         for (const e of g.enemies.slice()) {
-          if (e && e.hp > 0 && dist(e, p) <= 70) dealDamage(g, e, r.thorns);
+          if (e && e.hp > 0 && dist(e, p) <= 70) dealDamage(g, e, r.thorns, { src: '反伤' });
         }
         pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0a05c', life: 0.3, max: 0.3, r: 70 });
       }
@@ -3280,7 +3324,7 @@
     // 传说：荆棘甲（受击反弹）
     if (hasUnique(g, 'thornmail')) {
       for (const e of g.enemies.slice()) {
-        if (e && e.hp > 0 && dist(e, p) <= 110) dealDamage(g, e, raw * 0.8, {});
+        if (e && e.hp > 0 && dist(e, p) <= 110) dealDamage(g, e, raw * 0.8, { src: '传说·荆棘甲' });
       }
       pushFx(g, { t: 'thornRing', x: p.x, y: p.y, life: 0.36, max: 0.36 });
     }
@@ -3298,7 +3342,8 @@
      ============================================================ */
   function nextStage(g) {
     g.depth++;
-    if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; return; }
+    // 通关时把 stageReady 置位：否则本步末尾的清层判定（kills 仍是上一层的值）会再触发一次 nextStage，深度被多算一层
+    if (g.depth > TUNE.maxDepth) { g.over = true; g.win = true; g.paused = true; g.stageReady = true; return; }
     g.kills = 0;
     g.stageTime = 0; g.enrage = 0; g.guardUsed = false;
     const ramp = g.depth === 2 ? 0.62 : (g.depth === 3 ? 0.82 : 1);

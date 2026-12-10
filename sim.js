@@ -1,197 +1,36 @@
 /* ============================================================
-   平衡模拟 v3：流派规划 vs 随机 vs 无脑
-   用法：node sim.js [局数]
-   ============================================================ */
+   平衡模拟 v4：流派规划 vs 随机 vs 无脑
+   用法：node sim.js [局数] [选项]
+     --mode a,b        只跑指定策略（smart,set,power,random,legendary,atkonly,dumb）
+     --dt <秒>         步长，默认 1/60（与真实游戏主循环一致）
+     --fast            步长 0.1，快速迭代用；与真实游戏不同，结果不可用于正式结论
+     --seed <偏移>     换一组种子（默认 5），用来检验结论是否只在某组种子上成立
+     --json <文件>     导出逐局原始数据
+     --baseline save|check   保存 / 对比基线
+   ============================================================
+   说明：当前版本装备只来自「每层三选一」（引擎里没有掉落、没有背包池、没有金币），
+   所以各策略的差异全部体现在三选一怎么挑；模拟不再模拟换装/卖垃圾/合成。 */
 const E = require('./engine.js');
 const T = E.DATA.TUNE;
 
-/* ---------- 升级选择 ---------- */
-function pickUpgradeSmart(g) {
-  const picks = g.pendingUpgrade;
-  const hpR = g.player.hp / g.player.maxHp;
-  // 0. 攻击形态（质变最大）
-  let i = picks.findIndex(u => u.form && u.id === 'u_whirl');
-  if (i >= 0) return i;
-  i = picks.findIndex(u => u.form && u.id === 'u_sweep');
-  if (i >= 0) return i;
-  // 1. 流派精通
-  i = picks.findIndex(u => u.style);
-  if (i >= 0) return i;
-  // 2. 交易型：血量充足才敢换
-  if (hpR > 0.7) {
-    i = picks.findIndex(u => u.trade && u.id === 't_glass');
-    if (i >= 0) return i;
-  }
-  if (hpR > 0.55) {
-    i = picks.findIndex(u => u.trade && (u.id === 't_rage' || u.id === 't_zeal'));
-    if (i >= 0) return i;
-  }
-  if (hpR < 0.4) {
-    i = picks.findIndex(u => u.trade && u.id === 't_fortress');
-    if (i >= 0) return i;
-  }
-  // 3. 机制强化
-  i = picks.findIndex(u => u.mech);
-  if (i >= 0) return i;
-  // 4. 通用输出向
-  const order = ['u_critdmg', 'u_crit', 'u_aspeed', 'u_atk', 'u_hp'];
-  for (const id of order) {
-    const j = picks.findIndex(u => u.id === id);
-    if (j >= 0) return j;
-  }
-  return 0;
-}
-function pickUpgradeDumb() { return 0; }
-
-/* ---------- 换装 ---------- */
-function manageSmart(g) {
-  const plan = g._planStyle ? E.DATA.STYLES.find(x => x.id === g._planStyle) : null;
-  const keep = plan ? plan.need : null;
-  const counts = E.mechCounts(g.gear);
-
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (!arr || !arr.length) continue;
-    const cur = g.gear[slot];
-    let best = -1, bestS = -1e9;
-    for (let i = 0; i < arr.length; i++) {
-      const it = arr[i];
-      let sc = E.itemScore(it, g);
-      if (keep && keep.includes(it.mech)) {
-        const have = counts[it.mech] || 0;
-        const curSame = cur && cur.mech === it.mech;
-        if (have === 0) sc += 14;          // 缺这件，优先补
-        else if (have === 1 && !curSame) sc += 6;
-      }
-      if (sc > bestS) { bestS = sc; best = i; }
-    }
-    let curS = cur ? E.itemScore(cur, g) : -1e9;
-    if (keep && cur && keep.includes(cur.mech)) curS += 14;
-    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
-  }
-
-  // 卖垃圾（每槽保留前 8）
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (arr.length > 8) {
-      arr.sort((a, b) => E.itemScore(b, g) - E.itemScore(a, g));
-      while (arr.length > 8) E.sell(g, slot, arr.length - 1);
-    }
-  }
-  // 合成稀有
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (g.gold < T.fuseCost) break;
-    let done = false;
-    for (let i = 0; i < arr.length && !done; i++) {
-      for (let j = i + 1; j < arr.length; j++) {
-        if (arr[i].rarity < 3 && arr[j].rarity < 3 && Math.max(arr[i].rarity, arr[j].rarity) >= 1) {
-          if (E.fuse(g, slot, i, j)) { done = true; break; }
-        }
-      }
-    }
-  }
-}
-
-/* ---------- 纯战力：只挑分数最高的 ---------- */
-function managePower(g) {
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (!arr || !arr.length) continue;
-    let best = -1, bestS = -1e9;
-    for (let i = 0; i < arr.length; i++) {
-      const sc = E.itemScore(arr[i]);
-      if (sc > bestS) { bestS = sc; best = i; }
-    }
-    const cur = g.gear[slot];
-    const curS = cur ? E.itemScore(cur, g) : -1e9;
-    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
-  }
-  cleanup(g);
-}
-
-/* ---------- 凑套装：优先同套装件 ---------- */
-function manageSet(g) {
-  const cnt = {};
-  for (const sl of E.SLOTS) { const it = g.gear[sl]; if (it && it.setId) cnt[it.setId] = (cnt[it.setId] || 0) + 1; }
-  let target = null, mx = 0;
-  for (const k in cnt) if (cnt[k] > mx) { mx = cnt[k]; target = k; }
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (!arr || !arr.length) continue;
-    const cur = g.gear[slot];
-    let best = -1, bestS = -1e9;
-    for (let i = 0; i < arr.length; i++) {
-      const it = arr[i];
-      let sc = E.itemScore(it, g);
-      if (target && it.setId === target) sc += 18;
-      if (sc > bestS) { bestS = sc; best = i; }
-    }
-    let curS = cur ? E.itemScore(cur, g) : -1e9;
-    if (target && cur && cur.setId === target) curS += 18;
-    if (best >= 0 && bestS > curS + 2) E.equip(g, slot, best);
-  }
-  cleanup(g);
-}
-
-function manageRandEquip(g) {
-  // 随机搭配：随机换装，不看属性，也不清理垃圾（池子里混着差装备）
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (!arr || !arr.length) continue;
-    if (g.rng() < 0.18) E.equip(g, slot, Math.floor(g.rng() * arr.length));
-  }
-  // 偶尔会随手合成一下（不系统）
-  if (g.rng() < 0.25) cleanup(g);
-  else for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    while (arr.length > 8) E.sell(g, slot, Math.floor(g.rng() * arr.length));
-  }
-}
-
-function manageRandom(g) {
-  // 乱选：有什么穿什么，不比较
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (!arr || !arr.length) continue;
-    if (!g.gear[slot]) E.equip(g, slot, 0);
-  }
-  cleanup(g);
-}
-
-function cleanup(g) {
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (arr.length > 8) {
-      arr.sort((a, b) => E.itemScore(b, g) - E.itemScore(a, g));
-      while (arr.length > 8) E.sell(g, slot, arr.length - 1);
-    }
-  }
-  for (const slot of E.SLOTS) {
-    const arr = g.pool[slot];
-    if (g.gold < T.fuseCost) break;
-    let done = false;
-    for (let i = 0; i < arr.length && !done; i++) {
-      for (let j = i + 1; j < arr.length; j++) {
-        if (arr[i].rarity < 3 && arr[j].rarity < 3 && Math.max(arr[i].rarity, arr[j].rarity) >= 1) {
-          if (E.fuse(g, slot, i, j)) { done = true; break; }
-        }
-      }
-    }
-  }
-}
-
-function stageSmart(g) {
-  const hpRate = g.player.hp / g.player.maxHp;
-  if (hpRate < 0.6 && g.depth > 2) E.stayStage(g);
-  else E.nextStage(g);
-}
+/* 真实游戏：index.html 主循环 dt = min(0.05, 帧间隔)，60fps 下 ≈ 1/60。
+   步长会显著影响结果（实测同一策略通关率随 dt 变化可达 20pp 以上），所以默认必须对齐真实帧率。 */
+const REAL_DT = 1 / 60;
+const FAST_DT = 0.1;
+const TIME_CAP = 3600;        // 单局模拟时间上限（秒）
 
 /* ---------- 每层三选一：各策略怎么挑 ---------- */
-function chooseByStrategy(g, mode) {
+function chooseByStrategy(g, mode, picks) {
   const cs = g.choices;
   if (!cs || !cs.length) return;
-  if (mode === 'dumb') { E.skipChoice(g); return; }   // 无脑：从不拿装备
+  const take = (i) => {
+    const k = cs[i].kind || 'item';
+    if (picks) picks[k] = (picks[k] || 0) + 1;
+    E.chooseItem(g, i);
+  };
+  const skip = () => { if (picks) picks.skip = (picks.skip || 0) + 1; E.skipChoice(g); };
+
+  if (mode === 'dumb') { skip(); return; }   // 无脑：从不拿装备
   if (mode === 'legendary') {
     // 真实玩家行为：看到传说就拿，没有传说就按战力选
     let bi = -1, bs = -1e9;
@@ -211,7 +50,7 @@ function chooseByStrategy(g, mode) {
         if (sc > bs) { bs = sc; bi = i; }
       }
     }
-    if (bi < 0) E.skipChoice(g); else E.chooseItem(g, bi);
+    if (bi < 0) skip(); else take(bi);
     return;
   }
   if (mode === 'atkonly') {
@@ -229,14 +68,29 @@ function chooseByStrategy(g, mode) {
       const sc = E.itemScore(it, g);
       if (sc > bs) { bs = sc; bi = i; }
     }
-    if (bi < 0) E.skipChoice(g); else E.chooseItem(g, bi);
+    if (bi < 0) skip(); else take(bi);
     return;
   }
-  if (mode === 'random' || mode === 'randomequip') {
-    if (g.rng() < 0.10) E.skipChoice(g);
-    else E.chooseItem(g, Math.floor(g.rng() * cs.length));
+  if (mode === 'random') {
+    if (g.rng() < 0.10) skip();
+    else take(Math.floor(g.rng() * cs.length));
     return;
   }
+  if (mode === 'power') {
+    // 只看战力：只认装备的战力分差，不碰质变/特效/重铸/路线/淬炼，也不看 build 协同
+    let bi = -1, bs = -1e9;
+    for (let i = 0; i < cs.length; i++) {
+      const it = cs[i];
+      if (it.kind) continue;
+      const cur = g.gear[it.slot];
+      const sc = E.itemScore(it) - (cur ? E.itemScore(cur) : 0);
+      if (sc > bs) { bs = sc; bi = i; }
+    }
+    if (bi < 0 || bs < 0) { skip(); return; }   // 三个都是降级件就跳过
+    take(bi);
+    return;
+  }
+
   const plan = g._planStyle ? E.DATA.STYLES.find(x => x.id === g._planStyle) : null;
   const keep = plan ? [plan.need[0]] : null;   // 集中堆一个机制，凑共鸣/觉醒
   const counts = E.mechCounts(g.gear);
@@ -255,8 +109,7 @@ function chooseByStrategy(g, mode) {
       // 特效升级：层级制下这是主要成长线，规划流优先补当前主流
       let sc = it.isNew ? 18 : 24;
       if (it.to >= 3) sc += 6;
-      const mm = E.mainMech ? null : null;
-      if (mode === 'plan' || mode === 'set') sc += 8;
+      if (mode === 'set') sc += 8;
       if (sc > bs) { bs = sc; bi = i; }
       continue;
     }
@@ -296,85 +149,84 @@ function chooseByStrategy(g, mode) {
     if (it.curse) sc -= base * 0.05;
     if (sc > bs) { bs = sc; bi = i; }
   }
-  const skipVal = E.DATA.TUNE.skipGold + g.depth * 2;
-  if (bi < 0 || bs < -skipVal) { E.skipChoice(g); return; }
-  E.chooseItem(g, bi);
+  // 跳过不再返还金币（引擎里没有金币），所以只在"最好的一项也是降级"时才跳过
+  if (bi < 0 || bs < 0) { skip(); return; }
+  take(bi);
 }
 
 /* ---------- 单局 ---------- */
-function runOne(seed, mode) {
+function runOne(seed, mode, opt) {
+  const dt = (opt && opt.dt) || REAL_DT;
   const g = E.newGame(seed);
-  g.noFx = true;   // 模拟不需要特效，显著提速
+  g.noFx = true;      // 模拟不需要特效，显著提速
+  g._killBy = {};     // 击杀归因：统计各技能/普攻的击杀占比
+  const picks = {};   // 选择构成：装备/特效/淬炼/路线/跳过 各拿了多少
   // 开局特性：按种子确定性选择（模拟"玩家选一个"）
   if (g.perkPending && g.perkChoices && g.perkChoices.length) {
     E.choosePerk(g, g.perkChoices[seed % g.perkChoices.length]);
   }
-  const smart = mode !== 'dumb';
   if (mode === 'smart') {
     g._planStyle = E.DATA.STYLES[seed % E.DATA.STYLES.length].id;
     const st = E.DATA.STYLES.find(x => x.id === g._planStyle);
     if (st && st.need && st.need.length) g._prefMech = st.need[0];
   }
+  const maxTicks = Math.ceil(TIME_CAP / dt) + 8;
   let tick = 0;
-  while (!g.over && tick < 400000) {
-    if (g.choosing) { chooseByStrategy(g, mode); continue; }
+  // 走位：游戏内已自动寻路/自动朝最近敌人，模拟不额外干预（真人站桩也是最优解）
+  while (!g.over && tick < maxTicks) {
+    if (g.choosing) { chooseByStrategy(g, mode, picks); continue; }
     // 奖励现在是累计制：模拟里立刻领取，保证与之前行为一致
-    if ((g.pendingChoices || 0) > 0 && E.openPending(g)) { chooseByStrategy(g, mode); continue; }
-    // 简单移动 AI：靠近目标 / 躲自爆虫（真人会做的两件事）
-    {
-      const p = g.player;
-      let best = null, bd = 1e9;
-      // 优先处理远程怪（真人会先冲上去点掉射手）
-      for (const e of g.enemies) {
-        if (!e || e.hp <= 0) continue;
-        if (e.ai === 'shoot') { best = e; bd = Math.hypot(e.x - p.x, e.y - p.y); break; }
-      }
-      if (!best) for (const e of g.enemies) {
-        if (!e || e.hp <= 0) continue;
-        const dd = Math.hypot(e.x - p.x, e.y - p.y);
-        if (dd < bd) { bd = dd; best = e; }
-      }
-      // 站桩挂机是这游戏的最优解（自动寻路已处理走位），不额外干预
-      g.input.active = false;
-    }
-    E.step(g, 0.1); tick++;
-    if (smart && tick % 20 === 0) {
-      if (mode === 'power') managePower(g);
-      else if (mode === 'set') manageSet(g);
-      else if (mode === 'random') manageRandom(g);
-      else if (mode === 'randomequip') manageRandEquip(g);
-      else manageSmart(g);
-    }
-    if (g.time > 3600) break;
+    if ((g.pendingChoices || 0) > 0 && E.openPending(g)) { chooseByStrategy(g, mode, picks); continue; }
+    E.step(g, dt); tick++;
+    if (g.time > TIME_CAP) break;
   }
+
+  /* 结束原因：通关 / 阵亡 / 僵局硬超时（层内超 stageLimit+110 秒判负）/ 模拟时间上限 / 步数上限 */
+  let end;
+  if (g.win) end = 'win';
+  else if (!g.over) end = (g.time > TIME_CAP - 1e-9 || tick >= maxTicks) ? 'timeout' : 'tickcap';
+  else if (g.stageTime > T.stageLimit + 110) end = 'stall';
+  else end = 'dead';
+
   return {
-    depth: g.depth, win: g.win, time: Math.round(g.time), level: g.level,
+    end, seed,
+    depth: Math.min(g.depth, T.maxDepth), win: g.win, time: Math.round(g.time), level: g.level,
     kills: g.killsTotal, bonds: g.bonds.length,
     syn: g.syn ? g.syn.size : 0, awake: g.awake || null,
     style: g.style || null, master: g.up.master || null,
     maxSet: g.sets && g.sets.length ? Math.max(...g.sets.map(x => x.n)) : 0,
-    set4: !!(g.sets && g.sets.some(x => x.n >= 3)),
+    set3: !!(g.sets && g.sets.some(x => x.n >= 3)),
     set2: !!(g.sets && g.sets.some(x => x.n >= 2)),
     plan: g._planStyle || null,
     tier: g.maxTier || 0,
-    dmg: Math.round(g.stats ? g.stats.dmg : 0)
+    killBy: g._killBy,
+    picks
   };
 }
 
 /* ---------- 汇总 ---------- */
-function summarize(rs, n, label) {
+function summarize(rs, label) {
+  const n = rs.length;
+  if (!n) { console.log(`\n=== ${label} ===（无数据）`); return { label, n: 0 }; }
+  const mean = f => rs.reduce((a, r) => a + f(r), 0) / n;
+  const sd = f => { const m = mean(f); return Math.sqrt(rs.reduce((a, r) => a + (f(r) - m) * (f(r) - m), 0) / Math.max(1, n - 1)); };
   const wins = rs.filter(r => r.win).length;
-  const avgD = (rs.reduce((a, r) => a + r.depth, 0) / n).toFixed(1);
-  const avgT = rs.reduce((a, r) => a + r.time, 0) / n;
-  const avgLv = (rs.reduce((a, r) => a + r.level, 0) / n).toFixed(1);
-  const synAvg = (rs.reduce((a, r) => a + r.syn, 0) / n).toFixed(1);
+  const avgD = mean(r => r.depth);
+  const avgT = mean(r => r.time);
+  const avgLv = mean(r => r.level);
+  const synAvg = mean(r => r.syn);
   const awakeN = rs.filter(r => r.awake).length;
   const styleN = rs.filter(r => r.style).length;
   const masterN = rs.filter(r => r.master).length;
 
+  // 结束原因
+  const ends = {};
+  for (const r of rs) ends[r.end] = (ends[r.end] || 0) + 1;
+
   console.log(`\n=== ${label} ===`);
-  console.log(`  联动 ${synAvg} 个  觉醒 ${(awakeN / n * 100).toFixed(0)}%  流派成型 ${(styleN / n * 100).toFixed(0)}%  精通 ${(masterN / n * 100).toFixed(0)}%`);
-  console.log(`通关率 ${(wins / n * 100).toFixed(1)}%  平均深度 ${avgD}/${T.maxDepth}  时长 ${(avgT / 60).toFixed(1)} 分钟  等级 ${avgLv}`);
+  console.log(`  联动 ${synAvg.toFixed(1)} 个  觉醒 ${(awakeN / n * 100).toFixed(0)}%  流派成型 ${(styleN / n * 100).toFixed(0)}%  精通 ${(masterN / n * 100).toFixed(0)}%`);
+  console.log(`通关率 ${(wins / n * 100).toFixed(1)}%  平均深度 ${avgD.toFixed(1)}/${T.maxDepth}  时长 ${(avgT / 60).toFixed(1)} 分钟  等级 ${avgLv.toFixed(1)}`);
+  console.log(`  结束原因：通关 ${ends.win || 0} · 阵亡 ${ends.dead || 0} · 僵局超时 ${ends.stall || 0} · 模拟超时 ${(ends.timeout || 0) + (ends.tickcap || 0)}`);
 
   // 深度直方图
   const hist = {};
@@ -387,12 +239,13 @@ function summarize(rs, n, label) {
     console.log(`   ${String(d).padStart(2)}层 ${String(hist[d]).padStart(3)} ${bar}`);
   }
 
-  // 逐层死亡率（该层死亡数 / 到达该层数）
+  // 逐层死亡率（该层死亡数 / 到达该层数）；模拟超时的局属于"删失"，不计入死亡
+  const lost = rs.filter(r => r.end === 'dead' || r.end === 'stall');
   const reach = {}, dieAt = {};
   for (const r of rs) {
     for (let k = 1; k <= r.depth; k++) reach[k] = (reach[k] || 0) + 1;
-    if (!r.win) dieAt[r.depth] = (dieAt[r.depth] || 0) + 1;
   }
+  for (const r of lost) dieAt[r.depth] = (dieAt[r.depth] || 0) + 1;
   const dieLayers = Object.keys(dieAt).map(Number);
   if (dieLayers.length) {
     const top = dieLayers
@@ -411,27 +264,54 @@ function summarize(rs, n, label) {
   const q = p => ts[Math.min(ts.length - 1, Math.floor(ts.length * p))];
   console.log(`  时长 P10/P50/P90: ${(q(0.1) / 60).toFixed(1)} / ${(q(0.5) / 60).toFixed(1)} / ${(q(0.9) / 60).toFixed(1)} 分钟`);
 
+  // 选择构成：解释各策略为什么不同
+  const pk = {};
+  let pkTot = 0;
+  for (const r of rs) {
+    if (!r.picks) continue;
+    for (const k in r.picks) { pk[k] = (pk[k] || 0) + r.picks[k]; pkTot += r.picks[k]; }
+  }
+  if (pkTot) {
+    const name = { item: '装备', mech: '特效', upg: '淬炼', mut: '质变', reforge: '重铸', route: '路线', skip: '跳过' };
+    const rows = Object.keys(pk).sort((a, b) => pk[b] - pk[a])
+      .map(k => `${name[k] || k} ${(pk[k] / pkTot * 100).toFixed(0)}%`);
+    console.log('  选择构成：' + rows.join(' · '));
+  }
+
+  // 击杀归因：哪个技能在收人头
+  const kb = {};
+  let kbTot = 0;
+  for (const r of rs) {
+    if (!r.killBy) continue;
+    for (const k in r.killBy) { kb[k] = (kb[k] || 0) + r.killBy[k]; kbTot += r.killBy[k]; }
+  }
+  if (kbTot) {
+    const rows = Object.keys(kb).sort((a, b) => kb[b] - kb[a]).slice(0, 6)
+      .map(k => `${k} ${(kb[k] / kbTot * 100).toFixed(0)}%`);
+    console.log('  击杀来源：' + rows.join(' · '));
+  }
+
   // 三档分布
-  const tierCnt = {0:0,1:0,2:0,3:0};
-  const tierDepth = {0:[],1:[],2:[],3:[]};
-  for (const r of rs) { tierCnt[r.tier||0]++; (tierDepth[r.tier||0]||tierDepth[0]).push(r.depth); }
-  const tierStr = [1,2,3].map(t => {
+  const tierCnt = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  const tierDepth = { 0: [], 1: [], 2: [], 3: [] };
+  for (const r of rs) { tierCnt[r.tier || 0]++; (tierDepth[r.tier || 0] || tierDepth[0]).push(r.depth); }
+  const tierStr = [1, 2, 3].map(t => {
     const arr = tierDepth[t] || [];
-    const avg = arr.length ? (arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1) : '-';
-    return `${t}档 ${tierCnt[t]}局(${(tierCnt[t]/n*100).toFixed(0)}%) 均深${avg}`;
+    const avg = arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : '-';
+    return `${t}档 ${tierCnt[t]}局(${(tierCnt[t] / n * 100).toFixed(0)}%) 均深${avg}`;
   }).join(' · ');
   console.log('  档位分布：' + tierStr);
 
   // 成型 vs 未成型 的胜率对比
   const groups = [
-    { k: 'set4', label: '4 件套成型' },
+    { k: 'set3', label: '3 件套成型' },
     { k: 'set2', label: '2 件套以上' },
     { k: 'master', label: '流派精通' }
   ];
   const lines = [];
   for (const gr of groups) {
-    const on = rs.filter(r => gr.k === 'set2' ? r.set2 : gr.k === 'set4' ? r.set4 : !!r.master);
-    const off = rs.filter(r => gr.k === 'set2' ? !r.set2 : gr.k === 'set4' ? !r.set4 : !r.master);
+    const on = rs.filter(r => gr.k === 'set2' ? r.set2 : gr.k === 'set3' ? r.set3 : !!r.master);
+    const off = rs.filter(r => gr.k === 'set2' ? !r.set2 : gr.k === 'set3' ? !r.set3 : !r.master);
     if (!on.length) { lines.push(`${gr.label}: 0/${n}（0%）`); continue; }
     const wOn = on.filter(r => r.win).length;
     const wOff = off.length ? off.filter(r => r.win).length : 0;
@@ -465,64 +345,115 @@ function summarize(rs, n, label) {
     perStyle[k] = {
       win: arr.filter(r => r.win).length / arr.length,
       formed: arr.filter(r => r.style === k).length / arr.length,
-      depth: arr.reduce((a, r) => a + r.depth, 0) / arr.length
+      depth: arr.reduce((a, r) => a + r.depth, 0) / arr.length,
+      n: arr.length
     };
   }
 
   return {
-    label,
+    label, n,
     winRate: wins / n,
-    avgDepth: +avgD,
-    avgTime: avgT,
-    avgLevel: +avgLv,
-    synAvg: +synAvg,
+    avgDepth: +avgD.toFixed(3),
+    avgTime: +avgT.toFixed(1),
+    avgLevel: +avgLv.toFixed(3),
+    synAvg: +synAvg.toFixed(3),
     awakeRate: awakeN / n,
     styleRate: styleN / n,
     masterRate: masterN / n,
-    set4Rate: rs.filter(r => r.set4).length / n,
+    set3Rate: rs.filter(r => r.set3).length / n,
     set2Rate: rs.filter(r => r.set2).length / n,
+    // 标准差：给基线对比算标准误用，避免把随机波动当成"数值变了"
+    sdDepth: +sd(r => r.depth).toFixed(3),
+    sdTime: +sd(r => r.time).toFixed(1),
+    sdLevel: +sd(r => r.level).toFixed(3),
+    ends,
+    picks: pk, picksTot: pkTot,
+    killBy: kb, killTot: kbTot,
     perStyle,
     death: { die: dieAt, reach }
   };
 }
 
-/* ---------- 主 ---------- */
+/* ---------- 策略清单 ---------- */
 const MODES = [
   { k: 'smart',  label: '规划流派（开局定目标，一路凑）' },
   { k: 'set',    label: '凑套装（优先同套装件）' },
-  { k: 'power',  label: '只看战力（每槽选分最高）' },
-  { k: 'randomequip', label: '随机搭配（随机换装）' },
-  { k: 'random', label: '乱搭配（有啥穿啥，从不比较）' },
+  { k: 'power',  label: '只看战力（只按战力差挑装备）' },
+  { k: 'random', label: '随机三选一（10% 概率跳过）' },
   { k: 'legendary', label: '只选传奇（无脑拿橙色）' },
   { k: 'atkonly', label: '只堆输出（从不选生存）' },
-  { k: 'dumb',   label: '无脑（不换装不升级）' }
+  { k: 'dumb',   label: '无脑（从不拿装备）' }
 ];
 
-function main() {
-  const args = process.argv.slice(2);
-  const N = +(args.find(a => /^\d+$/.test(a)) || 60);
-  const bi = args.indexOf('--baseline');
-  const baselineMode = bi >= 0 ? (args[bi + 1] || 'check') : null;
-  console.log(`模拟 ${N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限`);
-
-  const res = {};
-  const t0 = Date.now();
-  for (const m of MODES) {
-    const arr = [];
-    for (let i = 0; i < N; i++) arr.push(runOne(i * 11 + 5, m.k));
-    res[m.k] = summarize(arr, N, m.label);
+/* ---------- 参数 ---------- */
+function parseArgs(argv) {
+  const a = argv.slice();
+  const num = a.find(x => /^\d+$/.test(x));
+  const N = +(num || 60);
+  const opt = { N, modes: MODES.map(m => m.k), dt: REAL_DT, seed: 5, baseline: null, json: null, fast: false };
+  const val = (name) => { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : undefined; };
+  const mi = a.indexOf('--mode');
+  if (mi >= 0 && a[mi + 1]) {
+    const want = a[mi + 1].split(',').map(s => s.trim()).filter(Boolean);
+    const bad = want.filter(k => !MODES.some(m => m.k === k));
+    if (bad.length) throw new Error(`未知策略：${bad.join(', ')}（可选：${MODES.map(m => m.k).join(', ')}）`);
+    opt.modes = want;
   }
+  if (a.indexOf('--fast') >= 0) { opt.dt = FAST_DT; opt.fast = true; }
+  const dtv = val('--dt');
+  if (dtv != null) {
+    const v = +dtv;
+    if (!(v > 0 && v <= 0.1)) throw new Error('--dt 需在 (0, 0.1] 之间');
+    opt.dt = v; opt.fast = v === FAST_DT;
+  }
+  const sv = val('--seed');
+  if (sv != null) opt.seed = +sv || 0;
+  const bi = a.indexOf('--baseline');
+  if (bi >= 0) opt.baseline = a[bi + 1] || 'check';
+  const jv = val('--json');
+  if (jv) opt.json = jv;
+  return opt;
+}
 
+/* ---------- 输出 ---------- */
+function report(res, runs, opt, elapsedMs) {
   console.log('\n===== 对比 =====');
   for (const m of MODES) {
     const r = res[m.k];
+    if (!r) continue;
     console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
   }
-  console.log(`耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(`耗时 ${(elapsedMs / 1000).toFixed(1)}s · 步长 ${opt.dt.toFixed(4)}s${opt.fast ? '（快速模式，与真实游戏不一致）' : ''}`);
+  if (opt.json) {
+    require('fs').writeFileSync(opt.json, JSON.stringify({ opt, res, runs }, null, 1));
+    console.log(`逐局数据已导出：${opt.json}`);
+  }
+  if (opt.baseline === 'save') require('./baseline.js').save(res, opt);
+  else if (opt.baseline === 'check') require('./baseline.js').check(res, opt);
+}
 
-  if (baselineMode === 'save') require('./baseline.js').save(res, N);
-  else if (baselineMode === 'check') require('./baseline.js').check(res, N);
+/* ---------- 主 ---------- */
+function main() {
+  const opt = parseArgs(process.argv.slice(2));
+  console.log(`模拟 ${opt.N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限 · 步长 ${opt.dt.toFixed(4)}s${opt.fast ? '（快速模式）' : ''}`);
+
+  const res = {}, runs = {};
+  const t0 = Date.now();
+  let failed = 0;
+  for (const m of MODES) {
+    if (!opt.modes.includes(m.k)) continue;
+    const arr = [];
+    for (let i = 0; i < opt.N; i++) {
+      // 单局出错不影响整批：记为失败并继续
+      try { arr.push(runOne(i * 11 + opt.seed, m.k, opt)); }
+      catch (e) { failed++; if (failed <= 3) console.error(`  ! 第 ${i} 局（${m.k}）异常：${e.message}`); }
+    }
+    runs[m.k] = arr;
+    res[m.k] = summarize(arr, m.label);
+  }
+  if (failed) console.log(`\n⚠️ ${failed} 局异常被跳过`);
+  report(res, runs, opt, Date.now() - t0);
 }
 
 if (require.main === module) main();
-module.exports = { runOne, summarize, MODES, chooseByStrategy };
+module.exports = { runOne, summarize, report, parseArgs, MODES, chooseByStrategy, REAL_DT, FAST_DT, TIME_CAP };

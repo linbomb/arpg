@@ -1516,8 +1516,9 @@
         pushFx(g, { t: 'afterimage', x: ox + (p.x - ox) * t2, y: oy + (p.y - oy) * t2, life: 0.16 + i * 0.03, max: 0.25 });
       }
       pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.22, max: 0.22 });
-      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.26, max: 0.26, r: 30 });
-      pushFx(g, { t: 'spark', x: p.x, y: p.y, ang: p.face, r: 2, color: '#cfe8ff', life: 0.16, max: 0.16 });
+      // 蹬地冲击环放到身后起点，避免在玩家身上凭空冒圈
+      pushFx(g, { t: 'ring', x: ox, y: oy, color: '#cfe8ff', life: 0.24, max: 0.24, r: 22 });
+      pushFx(g, { t: 'spark', x: ox, y: oy, ang: p.face + Math.PI, r: 2, color: '#cfe8ff', life: 0.16, max: 0.16 });
     } else if (sk.id === 'flurry') {
       // 短剑·连斩：一撩一扫交叉成 X 形，两段错落更有节奏
       if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
@@ -2188,7 +2189,10 @@
       g.tickTimer -= 3;
       const near = nearestEnemy(g);
       if (near) {
-        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9ac0ff', life: 0.32, max: 0.32, r: 36 });
+        // 只有装备了「每 3 秒触发」类机制（地雷/召唤）时才显示这个提示环，否则纯属噪音
+        let hasTick = false;
+        for (const key in (g.mechLv || {})) if ((g.mechLv[key] || 0) > 0 && (MECH_TRIGGER[key] || 'onHit') === 'onTick') { hasTick = true; break; }
+        if (hasTick) pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9ac0ff', life: 0.32, max: 0.32, r: 36 });
         triggerMechs(g, 'onTick', near, p.atk, false);
       }
     }

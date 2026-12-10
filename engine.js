@@ -882,8 +882,10 @@
       const capS = (awake ? 8 : 4) + (g.up.master === 'summoner' ? 3 : 0) + (g.mods.summon || 0) * 2;
       if (g.summons.length >= capS) return;
       const dur = awake ? 9999 : 8 * (1 + (ctx.bonus || 0) * 0.5 + (g.mods.duration || 0) * 0.15);
+      // 生成在主角周围一圈（34~48），避免直接叠在主角身上
+      const _ang = g.rng() * 6.2832, _dd = 34 + g.rng() * 14;
       g.summons.push({
-        x: g.player.x + (g.rng() - 0.5) * 40, y: g.player.y + (g.rng() - 0.5) * 40,
+        x: g.player.x + Math.cos(_ang) * _dd, y: g.player.y + Math.sin(_ang) * _dd,
         hp: 999, life: dur, maxLife: dur, cd: 0,
         dmg: (g.player.atk * 0.42) * ctx.power * (g.up.master === 'summoner' ? 1.8 : 1), r: 8
       });
@@ -3027,10 +3029,34 @@
       }
       let tgt = null, td = 1e9;
       for (const e of g.enemies) { if (!inViewOf(g, e)) continue; const d = dist(e, s); if (d < td) { td = d; tgt = e; } }
-      if (!tgt) continue;
-      if (td > 30) { s.x += (tgt.x - s.x) / td * 110 * dt; s.y += (tgt.y - s.y) / td * 110 * dt; }
+      if (tgt && td > 30) { s.x += (tgt.x - s.x) / td * 110 * dt; s.y += (tgt.y - s.y) / td * 110 * dt; }
+      else if (!tgt) {
+        // 没目标就回到主角身边待命，别被甩在原地
+        const bx = s.x - g.player.x, by = s.y - g.player.y;
+        const bd = Math.hypot(bx, by) || 1;
+        if (bd > 56) { s.x -= bx / bd * 96 * dt; s.y -= by / bd * 96 * dt; }
+      }
+      // 与主角保持间距：贴太近就往外推，避免和主角重叠
+      {
+        const px = s.x - g.player.x, py = s.y - g.player.y;
+        const pd = Math.hypot(px, py) || 1;
+        const MINP = 32;
+        if (pd < MINP) { s.x = g.player.x + px / pd * MINP; s.y = g.player.y + py / pd * MINP; }
+      }
+      // 召唤物之间互相分开，避免叠成一坨
+      for (const o of g.summons) {
+        if (o === s) continue;
+        const ox = s.x - o.x, oy = s.y - o.y;
+        const od = Math.hypot(ox, oy);
+        if (od > 0.01 && od < 22) {
+          const push = (22 - od) * 0.5;
+          s.x += ox / od * push; s.y += oy / od * push;
+        } else if (od <= 0.01) {
+          s.x += (g.rng() - 0.5) * 6; s.y += (g.rng() - 0.5) * 6;
+        }
+      }
       s.cd -= dt;
-      if (s.cd <= 0 && td < 90) {
+      if (tgt && s.cd <= 0 && td < 90) {
         s.cd = 0.8;
         const d = dealDamage(g, tgt, s.dmg);
         pushFx(g, { t: 'line', x: s.x, y: s.y, x2: tgt.x, y2: tgt.y, color: '#c0a8ff', life: 0.12, max: 0.12 });

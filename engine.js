@@ -1710,6 +1710,7 @@
     const m = g._surv[kind] || (g._surv[kind] = {});
     const o = m[src] || (m[src] = { amt: 0, n: 0 });
     o.amt += amt; o.n++;
+    if (kind === 'raw' && amt > (g._surv.maxHit || 0)) g._surv.maxHit = amt;
   }
 
   // 测试用：记录技能没能释放的原因（仅在 g._skStat 存在时生效，正式流程不设此字段，不影响数值）

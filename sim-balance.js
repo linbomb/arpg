@@ -108,6 +108,8 @@ function analyze(rs, mode, top) {
   console.log(`  护盾生成    ${pad(shield, 10)}  每秒 ${r1(shield / secs)}`);
   console.log(`  回复合计    ${pad(sustain, 10)}  ÷ 原始承伤 = ${r1(sustain / Math.max(1, rawIn))}   ← 大于 1 表示回得比挨打快`);
   const dodgeN = g('dodgeN'), guardN = g('guardN');
+  const hitsN = g('hitsN'), maxHit = Math.max(...rs.map(r => r.surv.maxHit || 0));
+  console.log(`  被命中 ${hitsN} 次（每局 ${(hitsN / n).toFixed(1)} 次，平均单次 ${Math.round(rawIn / Math.max(1, hitsN))} 点）· 全程最痛一击 ${maxHit} 点`);
   console.log(`  闪避 ${dodgeN} 次 · 守护免死 ${guardN} 次`);
 
   /* 2) 分层压力 */
@@ -211,7 +213,9 @@ function analyze(rs, mode, top) {
   /* 5) 异常检查 */
   const warn = [], note = [];
   const healBy = agg('healBy'), shieldBy = agg('shieldBy'), rawBy = agg('rawBy');
-  if (sustain > rawIn) warn.push(`全局回复 ${sustain} > 原始承伤 ${rawIn}（比值 ${r1(sustain / rawIn)}）：自动战斗下玩家回血快过掉血，难度形同虚设`);
+  if (sustain > rawIn) warn.push(`全局回复 ${sustain} > 原始承伤 ${rawIn}（比值 ${r1(sustain / rawIn)}）：自动战斗下玩家回血快过掉血，持续压力形同虚设`);
+  const burst = rs.filter(r => (r.surv.maxHit || 0) > (r.finalHp || 1) * 0.6).length;
+  if (burst / n > 0.3) warn.push(`${pct(burst, n)} 的局挨过「一发 ≥60% 生命上限」的重击，而全程承伤速率又只有 ${r1(rawIn / secs)}/s → 死亡是突发秒杀而不是压力累积`);
   const topHeal = Object.keys(healBy).sort((a, b) => healBy[b] - healBy[a])[0];
   if (topHeal && healBy[topHeal] / Math.max(1, heal) > 0.6) warn.push(`治疗被「${topHeal}」独占 ${pct(healBy[topHeal], heal)}，回复手段单一`);
   // 无压力层段

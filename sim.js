@@ -226,6 +226,8 @@ function runOne(seed, mode, opt) {
       raw: Math.round(sum(s.raw)), taken: Math.round(sum(s.taken)),
       absorb: Math.round(sum(s.absorb)), blocked: Math.round(sum(s.blocked)),
       heal: Math.round(sum(s.heal)), shield: Math.round(sum(s.shield)),
+      hitsN: Object.values(s.raw).reduce((a, x) => a + x.n, 0),
+      maxHit: Math.round(s.maxHit || 0),
       dodgeN: Object.values(s.dodge).reduce((a, x) => a + x.n, 0),
       guardN: Object.values(s.guard).reduce((a, x) => a + x.n, 0),
       takenBy: flat(s.taken), rawBy: flat(s.raw), healBy: flat(s.heal), shieldBy: flat(s.shield),

@@ -414,45 +414,45 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18, desc: '向前突进 18，穿过沿途敌人' },
-      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1, desc: '连续两段快斩，每段 110% 伤害' },
-      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30, desc: '向后跃开 30，脱离包围' }
+      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18, rmul: 2.2, desc: '向前突进，穿过沿途敌人' },
+      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1, rmul: 0.9, desc: '连续两段快斩，每段 110% 伤害' },
+      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30, rmul: 1.0, desc: '向后跃开，脱离包围' }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9, desc: '砸地，半径 32 内 42% 伤害并击退' },
-      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12, desc: '原地旋转一圈，范围伤害并击退' },
-      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9, desc: '单体重劈，190% 伤害' }
+      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9, rmul: 0.9, desc: '砸地，半径 32 内 42% 伤害并击退' },
+      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12, rmul: 1.0, self: 1, desc: '原地旋转一圈，范围伤害并击退' },
+      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9, rmul: 0.85, desc: '单体重劈，190% 伤害' }
     ],
     '匕首': [
-      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1, desc: '贴身背刺 110%，收招极快' },
-      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4, desc: '命中后中毒 4 秒，持续掉血' },
-      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46, desc: '半径 46 内连斩 3 次，每次 45%' }
+      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1, rmul: 0.85, desc: '贴身背刺 110%，收招极快' },
+      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4, rmul: 0.85, desc: '命中后中毒 4 秒，持续掉血' },
+      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46, rmul: 1.0, self: 1, desc: '半径 46 内连斩 3 次，每次 45%' }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65, desc: '向前贯穿 115 距离，命中整条直线' },
-      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3, desc: '向前冲锋 40，沿途 130% 伤害' },
-      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8, desc: '回身横扫 105 距离，80% 伤害' }
+      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65, rmul: 1.15, desc: '向前贯穿一条直线，命中整排' },
+      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3, rmul: 2.0, desc: '向前冲锋，沿途 130% 伤害' },
+      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8, rmul: 1.0, desc: '回身横扫前后两道，80% 伤害' }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
-      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7, desc: '贯穿箭飞出 135 距离，命中整条直线' },
-      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5, desc: '一次射出 3 支箭，每支 50%' },
-      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45, desc: '目标区域降下箭雨，4 次 45%' }
+      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7, rmul: 1.2, desc: '超远贯穿箭，命中整条直线' },
+      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5, rmul: 0.95, desc: '一次射出 3 支扇形箭，每支 50%' },
+      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45, rmul: 0.75, desc: '中距离区域降下箭雨，4 次 45%' }
     ],
     '火枪': [
-      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1, desc: '单发爆头，210% 伤害' },
-      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38, desc: '扇形散弹，近距离多发命中' },
-      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5, desc: '穿甲弹贯穿 145 距离，150% 伤害' }
+      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1, rmul: 1.25, desc: '超远单发爆头，210% 伤害' },
+      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38, rmul: 0.7, desc: '近距离扇形散弹，多发命中' },
+      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5, rmul: 1.15, desc: '穿甲弹贯穿一条直线，150% 伤害' }
     ],
     '法杖': [
-      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8, desc: '火球炸开，半径 32 内 80% 伤害' },
-      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6, desc: '冰霜新星，半径 54 减速 1.6 秒' },
-      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5, desc: '奥术光束贯穿 125 距离，150% 伤害' }
+      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8, rmul: 0.85, desc: '中距离火球炸开，半径 32 内 80% 伤害' },
+      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6, rmul: 0.7, self: 1, desc: '身周冰霜新星，半径 54 减速 1.6 秒' },
+      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5, rmul: 1.2, desc: '远距离奥术光束贯穿，150% 伤害' }
     ],
     '飞刀': [
-      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5, desc: '扇形甩出 5 把飞刀，每把 42%' },
-      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4, desc: '毒镖命中后中毒 4 秒' },
-      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4, desc: '半径 58 内飞刀风暴，4 次 40%' }
+      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5, rmul: 0.95, desc: '扇形甩出 5 把飞刀，每把 42%' },
+      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4, rmul: 1.15, desc: '远距离毒镖，命中后中毒 4 秒' },
+      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4, rmul: 0.7, self: 1, desc: '身周飞刀风暴，半径 58 内 4 次 40%' }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组
@@ -1467,11 +1467,32 @@
     if (!near) return;
     const cd = p.skCd || (p.skCd = {});
     let pool = [], total = 0;
-    for (const s of sks) { if (g.time >= (cd[s.id] || 0)) { pool.push(s); total += (s.w || 1); } }
+    for (const s of sks) {
+      if (g.time < (cd[s.id] || 0)) continue;
+      // 释放条件：目标在普攻射程附近即可（技能自己的 rmul 只决定效果范围，不当硬门槛）
+      if (!s.self && near && dist(near, p) > p.range * 1.1 + near.r) continue;
+      // 位移技能（突进/突刺）只在近战流派 + 普攻够不到时使用
+      if ((s.rmul || 1) >= 1.8) {
+        if (g.weapon !== 'slash' && g.weapon !== 'whirl') continue;   // 远程流派不突进，保持站位
+        if (near && dist(near, p) <= p.range) continue;               // 够得到就不用冲
+        let crowd = 0;                                                // 怪多时不主动冲进包围圈
+        for (const e3 of g.enemies) if (e3 && e3.hp > 0 && dist(e3, p) <= p.range * 2.5) crowd++;
+        if (crowd > 3) continue;
+      }
+      // 后跃只在被围住时才用，否则单怪时会自己跳开又冲回来
+      if (s.id === 'blink') {
+        let around = 0;
+        for (const e2 of g.enemies) if (e2 && e2.hp > 0 && dist(e2, p) <= p.range) around++;
+        if (around < 2) continue;
+      }
+      pool.push(s); total += (s.w || 1);
+    }
     if (!pool.length) return;
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    // 技能效果距离：至少够到当前目标，再叠加各自的射程倍率
+    const sR = Math.max(p.range * (sk.rmul || 1), near ? dist(near, p) + near.r + 6 : 0);
     // 传说：共鸣（释放技能叠层）
     if (hasUnique(g, 'resonance')) {
       g._resLayers = Math.min(5, (g._resLayers || 0) + 1);
@@ -1482,10 +1503,12 @@
     pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: sk.name, color: '#cfe8ff', life: 0.65, max: 0.65, big: true });
 
     if (sk.id === 'dash') {
-      // 短剑·突进：朝目标方向冲一段
+      // 短剑·突进：朝目标冲刺，目标越远冲得越远（用来够普攻够不到的怪）
       const ox = p.x, oy = p.y;
-      p.x += Math.cos(p.face) * sk.dist;
-      p.y += Math.sin(p.face) * sk.dist;
+      const need = dist(near, p) - p.range * 0.55;
+      const step = Math.max(sk.dist, Math.min(need, p.range * 1.6));
+      p.x += Math.cos(p.face) * step;
+      p.y += Math.sin(p.face) * step;
       pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.24, max: 0.24 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.26, max: 0.26, r: 30 });
     } else if (sk.id === 'flurry') {
@@ -1558,24 +1581,26 @@
         if (!e || e.hp <= 0 || e === near) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
-        if (proj < 0 || proj > sk.len) continue;
+        if (proj < 0 || proj > sR) continue;
         if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
-      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.18, max: 0.18 });
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sR, y2: p.y + fy * sR, color: '#a8d8ff', life: 0.18, max: 0.18 });
     } else if (sk.id === 'charge') {
       // 长枪·突刺：向前冲锋，沿途敌人受伤
       const fx = Math.cos(p.face), fy = Math.sin(p.face);
+      const need = dist(near, p) - p.range * 0.6;
+      const step = Math.max(sk.dist, Math.min(need, p.range * 1.5));
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0 || e === near) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
-        if (proj < 0 || proj > sk.dist) continue;
+        if (proj < 0 || proj > step) continue;
         if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
-      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.dist, y2: p.y + fy * sk.dist, color: '#8fd0ff', life: 0.22, max: 0.22 });
-      p.x += fx * sk.dist; p.y += fy * sk.dist;
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * step, y2: p.y + fy * step, color: '#8fd0ff', life: 0.22, max: 0.22 });
+      p.x += fx * step; p.y += fy * step;
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#8fd0ff', life: 0.22, max: 0.22, r: 22 });
     } else if (sk.id === 'sweep2') {
       // 长枪·回马枪：前后各一道直线
@@ -1585,11 +1610,11 @@
           if (!e || e.hp <= 0 || e === near) continue;
           const rx = e.x - p.x, ry = e.y - p.y;
           const proj = rx * fx + ry * fy;
-          if (proj < 0 || proj > sk.len) continue;
+          if (proj < 0 || proj > sR) continue;
           if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
           dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
         }
-        pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#a8d8ff', life: 0.2, max: 0.2 });
+        pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sR, y2: p.y + fy * sR, color: '#a8d8ff', life: 0.2, max: 0.2 });
       }
     /* ---- 远程 / 法术武器技能 ---- */
     } else if (sk.id === 'pierceArrow') {
@@ -1599,12 +1624,12 @@
         if (!e || e.hp <= 0) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
-        if (proj < 0 || proj > sk.len) continue;
+        if (proj < 0 || proj > sR) continue;
         if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
-      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#ffe0a0', life: 0.2, max: 0.2 });
-      pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#ffd890', c2: '#fff4d0', life: 0.17, max: 0.17, big: true });
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sR, y2: p.y + fy * sR, color: '#ffe0a0', life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * sR, y1: p.y + fy * sR, c: '#ffd890', c2: '#fff4d0', life: 0.17, max: 0.17, big: true });
     } else if (sk.id === 'tripleShot') {
       // 长弓·三连射：三支扇形箭
       for (let k = -1; k <= 1; k++) {
@@ -1614,11 +1639,11 @@
           if (!e || e.hp <= 0) continue;
           const rx = e.x - p.x, ry = e.y - p.y;
           const proj = rx * fx + ry * fy;
-          if (proj < 0 || proj > 190) continue;
+          if (proj < 0 || proj > sR) continue;
           if (Math.abs(rx * fy - ry * fx) > 15 + e.r * 0.5) continue;
           dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
         }
-        pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * 190, y1: p.y + fy * 190, c: '#ffd890', c2: '#fff4d0', life: 0.18, max: 0.18 });
+        pushFx(g, { t: 'bolt', kd: 'bow', x0: p.x, y0: p.y, x1: p.x + fx * sR, y1: p.y + fy * sR, c: '#ffd890', c2: '#fff4d0', life: 0.18, max: 0.18 });
       }
     } else if (sk.id === 'arrowRain') {
       // 长弓·箭雨：目标周围落下 4 波箭
@@ -1650,11 +1675,11 @@
           if (!e || e.hp <= 0) continue;
           const rx = e.x - p.x, ry = e.y - p.y;
           const proj = rx * fx + ry * fy;
-          if (proj < 0 || proj > 110) continue;
+          if (proj < 0 || proj > sR) continue;
           if (Math.abs(rx * fy - ry * fx) > 13 + e.r * 0.5) continue;
           dealDamage(g, e, dmg * sk.mult, { crit: false });
         }
-        pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * 110, y1: p.y + fy * 110, c: '#ffc070', c2: '#ffe8b0', life: 0.11, max: 0.11 });
+        pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * sR, y1: p.y + fy * sR, c: '#ffc070', c2: '#ffe8b0', life: 0.11, max: 0.11 });
       }
     } else if (sk.id === 'apRound') {
       // 火枪·穿甲弹：高速穿透，伤害不衰减
@@ -1663,12 +1688,12 @@
         if (!e || e.hp <= 0) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
-        if (proj < 0 || proj > sk.len) continue;
+        if (proj < 0 || proj > sR) continue;
         if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
-      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#ffd08a', life: 0.2, max: 0.2 });
-      pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#ffc070', c2: '#ffe8b0', life: 0.2, max: 0.2, big: true });
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sR, y2: p.y + fy * sR, color: '#ffd08a', life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'bolt', kd: 'gun', x0: p.x, y0: p.y, x1: p.x + fx * sR, y1: p.y + fy * sR, c: '#ffc070', c2: '#ffe8b0', life: 0.2, max: 0.2, big: true });
     } else if (sk.id === 'fireball') {
       // 法杖·火球：落点小范围爆炸
       for (const e of g.enemies.slice()) {
@@ -1695,12 +1720,12 @@
         if (!e || e.hp <= 0) continue;
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
-        if (proj < 0 || proj > sk.len) continue;
+        if (proj < 0 || proj > sR) continue;
         if (Math.abs(rx * fy - ry * fx) > sk.width / 2 + e.r * 0.5) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
       }
-      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sk.len, y2: p.y + fy * sk.len, color: '#c0a8ff', life: 0.24, max: 0.24 });
-      pushFx(g, { t: 'bolt', kd: 'staff', x0: p.x, y0: p.y, x1: p.x + fx * sk.len, y1: p.y + fy * sk.len, c: '#c0a8ff', c2: '#f0e8ff', life: 0.22, max: 0.22, big: true });
+      pushFx(g, { t: 'line', x: p.x, y: p.y, x2: p.x + fx * sR, y2: p.y + fy * sR, color: '#c0a8ff', life: 0.24, max: 0.24 });
+      pushFx(g, { t: 'bolt', kd: 'staff', x0: p.x, y0: p.y, x1: p.x + fx * sR, y1: p.y + fy * sR, c: '#c0a8ff', c2: '#f0e8ff', life: 0.22, max: 0.22, big: true });
     } else if (sk.id === 'fanBlades') {
       // 飞刀·刀扇：扇形 5 刀
       for (let k = 0; k < sk.n; k++) {
@@ -1710,11 +1735,11 @@
           if (!e || e.hp <= 0) continue;
           const rx = e.x - p.x, ry = e.y - p.y;
           const proj = rx * fx + ry * fy;
-          if (proj < 0 || proj > 170) continue;
+          if (proj < 0 || proj > sR) continue;
           if (Math.abs(rx * fy - ry * fx) > 16 + e.r * 0.5) continue;
           dealDamage(g, e, dmg * sk.mult, { crit: false });
         }
-        pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang, dist: 170, life: 0.24, max: 0.24 });
+        pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang, dist: sR, life: 0.24, max: 0.24 });
       }
     } else if (sk.id === 'poisonDart') {
       // 飞刀·毒镖：命中并中毒
@@ -2016,9 +2041,7 @@
       ai: k.ai || null, blast: k.blast || 0, shootR: k.shootR || 0, keep: k.keep || 0,
       gen: 0
     });
-    // 出生提示：地面尘土 + 扩散环，避免「凭空冒出来」
-    pushFx(g, { t: 'ring', x: ex, y: ey, color: 'rgba(150,140,120,.55)', life: 0.42, max: 0.42, r: k.r * 1.6 });
-    pushFx(g, { t: 'ring', x: ex, y: ey, color: k.color, life: 0.3, max: 0.3, r: k.r * 1.1 });
+
   }
 
   function spawnEnemy(g) {
@@ -2306,6 +2329,14 @@
     // 朝向：有摇杆输入时已设置，否则朝最近敌人
     if (near && !(g.input && g.input.active && (g.input.dx || g.input.dy))) {
       p.face = Math.atan2(near.y - p.y, near.x - p.x);
+    }
+    // 目标在普攻射程外、但位移技能够得着：主动突进拉近（普攻够不到时才用，避免刷技能）
+    if (near && dist(near, p) > p.range) {
+      const sks0 = weaponSkills(g);
+      if (sks0 && sks0.some(sk0 => (sk0.rmul || 1) >= 1.8 && (g.time >= ((p.skCd || {})[sk0.id] || 0))
+          && dist(near, p) <= p.range * (sk0.rmul || 1) + near.r)) {
+        applyWeaponSkill(g, p, near, p.atk * (p.weaponMult || 1), false, sks0);
+      }
     }
     if (near && dist(near, p) <= p.range && p.atkCd <= 0) {
       p.atkCd = p.atkInterval;

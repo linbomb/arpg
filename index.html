@@ -205,7 +205,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101300"></script>
+<script src="engine.js?v=202612101645"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -590,7 +590,7 @@ function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
   const arm = (shAng, hx, hy, w, c1, c2) => {
-    const sx = Math.cos(shAng) * R * 0.92, sy = Math.sin(shAng) * R * 0.92;
+    const sx = Math.cos(shAng) * R * 0.86, sy = Math.sin(shAng) * R * 0.86;
     const dx = hx - sx, dy = hy - sy, len = Math.hypot(dx, dy) || 1;
     // 肘部固定朝屏幕下方弯（自然下垂），不再随机朝法线方向
     let nx = -dy / len, ny = dx / len;
@@ -605,35 +605,40 @@ function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
   };
 
-  // 拳头：暖色手套（与冷银武器、蓝色身体都区分开），实心+深描边，小尺寸最清楚
+  // 拳头：粗描边米色握拳，三根手指弧线卷住武器（参考 AI 稿的握持方式）
   const fist = (hx, hy, r, tone) => {
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
-    ctx.fillStyle = 'rgba(20,10,4,.9)';
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.02, r * 1.26, 0, 0, 6.283); ctx.fill();
-    const fg = ctx.createRadialGradient(-r * 0.3, -r * 0.5, 0, 0, 0, r * 1.35);
-    if (tone === 'back') { fg.addColorStop(0, '#e8c9a0'); fg.addColorStop(1, '#a8825a'); }
-    else { fg.addColorStop(0, '#ffeed4'); fg.addColorStop(0.55, '#f0cfa4'); fg.addColorStop(1, '#c49a6c'); }
+    // 粗黑轮廓
+    ctx.fillStyle = 'rgba(12,6,0,.96)';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.20, r * 1.38, 0, 0, 6.283); ctx.fill();
+    // 手掌
+    const fg = ctx.createRadialGradient(-r * 0.32, -r * 0.5, 0, 0, 0, r * 1.45);
+    if (tone === 'back') { fg.addColorStop(0, '#efd0a6'); fg.addColorStop(1, '#a87f54'); }
+    else { fg.addColorStop(0, '#fff3dd'); fg.addColorStop(0.55, '#f3d3a8'); fg.addColorStop(1, '#c69a68'); }
     ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.88, r * 1.10, 0, 0, 6.283); ctx.fill();
-    // 指缝（两道浅沟，暗示四指合拢）
-    ctx.strokeStyle = 'rgba(120,78,40,.45)'; ctx.lineWidth = Math.max(0.6, r * 0.075);
-    ctx.beginPath(); ctx.moveTo(-r * 0.58, r * 0.16); ctx.lineTo(r * 0.58, r * 0.16); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-r * 0.50, r * 0.60); ctx.lineTo(r * 0.50, r * 0.60); ctx.stroke();
-    // 拇指
-    ctx.beginPath(); ctx.ellipse(-r * 0.42, -r * 0.78, r * 0.34, r * 0.22, -0.5, 0, 6.283);
-    ctx.fillStyle = tone === 'back' ? '#c9a878' : '#e5bd8c'; ctx.fill();
-    ctx.strokeStyle = 'rgba(120,78,40,.4)'; ctx.lineWidth = Math.max(0.5, r * 0.06); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.04, r * 1.22, 0, 0, 6.283); ctx.fill();
+    // 三根手指：弧形卷到武器上
+    ctx.strokeStyle = 'rgba(126,82,42,.55)'; ctx.lineWidth = Math.max(0.8, r * 0.115);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const yy = (i - 1) * r * 0.66;
+      ctx.beginPath(); ctx.arc(r * 0.02, yy, r * 0.80, -1.15, 1.15); ctx.stroke();
+    }
+    // 拇指：压在武器另一侧
+    ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.92, r * 0.40, r * 0.26, -0.5, 0, 6.283);
+    ctx.fillStyle = tone === 'back' ? '#c9a878' : '#e8c193'; ctx.fill();
+    ctx.strokeStyle = 'rgba(126,82,42,.45)'; ctx.lineWidth = Math.max(0.6, r * 0.07); ctx.stroke();
     ctx.restore();
   };
 
   if (twoHanded) {
-    const bx = gripX - Math.cos(ang) * R * 0.95;
-    const by = gripY - Math.sin(ang) * R * 0.95;
+    const bx = gripX - Math.cos(ang) * R * 0.78;
+    const by = gripY - Math.sin(ang) * R * 0.78;
     arm(baseAng + 0.60, bx, by, R * 0.28, '#a8d4f6', '#6ba6da');
-    fist(bx, by, R * 0.135, 'back');
+    fist(bx, by, R * 0.175, 'back');
   }
   arm(baseAng - 0.48, gripX, gripY, R * 0.34, '#e2f2ff', '#8cc4ee');
-  fist(gripX, gripY, R * 0.165);
+  fist(gripX, gripY, R * 0.235);
 }
 
 function drawHeldWeapon(p, ap, pose){
@@ -657,7 +662,7 @@ function drawHeldWeapon(p, ap, pose){
   }
   else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
 
-  const gx = p.r * 1.24, gy = p.r * 0.20;
+  const gx = p.r * 1.04, gy = p.r * 0.66;   // 握持点放在身体右下方，避开眼睛区域
   const _twoHand = (typeof weaponKind === 'function' ? weaponKind(g) : 'melee') === 'melee';
   // 握持点在图标的归一化位置：越靠左下 = 越接近握柄尾端
   const _fx = (it && it.fx) || 'thrust';

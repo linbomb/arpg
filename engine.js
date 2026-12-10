@@ -97,6 +97,45 @@
       { ang:  0.70, rot:  0.09, lunge:  1, sx: 1.03, sy: 0.97 },
       { ang: -1.42, rot: -0.18, lunge: 10, sx: 0.95, sy: 1.06 },
       { ang:  0.35, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收招停在右侧，下一次左挥衔接更顺
+    // 枪矛三连（长柄武器专属）：突刺 → 回抽横扫 → 上挑回旋，像舞枪
+    spear0: { dur: 0.23, keys: [
+      { ang:  0.92, rot:  0.06, lunge: -7, sx: 0.96, sy: 1.06 },
+      { ang: -0.08, rot: -0.04, lunge: 20, sx: 1.10, sy: 0.92 },
+      { ang:  0.15, rot:  0.00, lunge:  4, sx: 1.02, sy: 0.99 } ] },
+    spear1: { dur: 0.26, keys: [
+      { ang:  1.10, rot:  0.10, lunge: -4, sx: 0.98, sy: 1.04 },
+      { ang: -1.50, rot: -0.22, lunge:  9, sx: 1.06, sy: 0.95 },
+      { ang: -0.90, rot: -0.06, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    spear2: { dur: 0.27, keys: [
+      { ang: -0.95, rot: -0.08, lunge:  0, sx: 0.97, sy: 1.05 },
+      { ang:  1.50, rot:  0.26, lunge:  7, sx: 1.05, sy: 1.08 },
+      { ang:  0.90, rot:  0.06, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 双刀三连：左手快刺 → 右手快刺 → 交叉上撩
+    twin0: { dur: 0.17, keys: [
+      { ang:  0.30, rot:  0.05, lunge: -2, sx: 0.98, sy: 1.03 },
+      { ang: -0.28, rot: -0.06, lunge: 13, sx: 1.05, sy: 0.97 },
+      { ang: -0.10, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+    twin1: { dur: 0.17, keys: [
+      { ang: -0.10, rot: -0.04, lunge: -2, sx: 0.98, sy: 1.03 },
+      { ang:  0.42, rot:  0.06, lunge: 13, sx: 1.05, sy: 0.97 },
+      { ang:  0.25, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+    twin2: { dur: 0.24, keys: [
+      { ang:  0.25, rot:  0.05, lunge:  0, sx: 1.02, sy: 0.98 },
+      { ang: -1.35, rot: -0.18, lunge:  9, sx: 0.96, sy: 1.06 },
+      { ang: -0.55, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 重武器三连：劈 → 横抡 → 回旋砸
+    heavy0: { dur: 0.30, keys: [
+      { ang:  1.88, rot:  0.24, lunge: -4, sx: 0.96, sy: 1.09 },
+      { ang: -0.42, rot: -0.18, lunge: 13, sx: 1.07, sy: 0.90 },
+      { ang: -0.30, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    heavy1: { dur: 0.30, keys: [
+      { ang: -0.55, rot: -0.10, lunge: -2, sx: 0.99, sy: 1.02 },
+      { ang:  1.62, rot:  0.20, lunge: 10, sx: 1.05, sy: 0.94 },
+      { ang:  1.00, rot:  0.04, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    heavy2: { dur: 0.32, keys: [
+      { ang:  1.05, rot:  0.10, lunge: -2, sx: 0.97, sy: 1.04 },
+      { ang: -1.55, rot: -0.24, lunge: 12, sx: 1.08, sy: 0.90 },
+      { ang: -0.50, rot: -0.04, lunge:  1, sx: 1.00, sy: 1.00 } ] },
     // 突进/冲锋：压低重心前冲，武器前指
     thrustRun: { dur: 0.30, keys: [
       { ang:  0.62, rot: -0.22, lunge: -3, sx: 0.93, sy: 1.08 },
@@ -171,6 +210,16 @@
     arrowRain: 'castUp', fireball: 'castUp'
   };
 
+  // 普攻连招动作：按武器外观（fx）决定「怎么挥」，远程则用射击/施法
+  function atkAction(g, av) {
+    const it = g.gear && g.gear.weapon;
+    const kd = weaponKind(g);
+    if (kd !== 'melee') return kd === 'staff' ? 'castUp' : 'shoot';
+    const fx = (it && it.fx) || 'thrust';
+    const pfx = fx === 'pierce' ? 'spear' : fx === 'twin' ? 'twin' : fx === 'heavy' ? 'heavy' : 'atk';
+    return pfx + av;
+  }
+
   function samplePose(a) {
     const u = Math.max(0, Math.min(1, a.t / a.dur));
     const pts = [a.from].concat(a.keys);
@@ -198,17 +247,24 @@
     if (!p || !p.anim) return Object.assign({}, POSE_IDLE);
     return samplePose(p.anim);
   }
-  // 每帧推进动作；播完自动平滑回到待机
+  // 每帧推进动作
+  // 播完先「保持收招姿态」HOLD_TIME 秒：普攻间隔短于它，连击就能一气呵成；
+  // 真正停手后才会缓慢回正到待机。
+  const HOLD_TIME = 0.62;
   function tickAnim(p, dt) {
     if (!p.anim) return;
     p.anim.t += dt;
-    if (p.anim.t >= p.anim.dur && p.anim.type !== 'idle') {
-      const cur = samplePose(p.anim);
-      // 整圈旋转后 2π ≡ 0：归一化，避免下一动作为了对齐数值而反向转一圈
-      const TAU = Math.PI * 2;
-      cur.rot = ((cur.rot + Math.PI) % TAU + TAU) % TAU - Math.PI;
-      p.anim = { type: 'idle', t: 0, dur: 0.18, from: cur, keys: [Object.assign({}, POSE_IDLE)] };
+    if (p.anim.t < p.anim.dur) return;
+    if (p.anim.type === 'hold') {
+      p.anim = { type: 'idle', t: 0, dur: 0.24, from: samplePose(p.anim), keys: [Object.assign({}, POSE_IDLE)] };
+      return;
     }
+    if (p.anim.type === 'idle') return;
+    const cur = samplePose(p.anim);
+    // 整圈旋转后 2π ≡ 0：归一化，避免下一动作为了对齐数值而反向转一圈
+    const TAU = Math.PI * 2;
+    cur.rot = ((cur.rot + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    p.anim = { type: 'hold', t: 0, dur: HOLD_TIME, from: cur, keys: [cur] };
   }
 
   /* ---- 武器专属辅助：只对特定武器生效，把弱流派拉起来 ---- */
@@ -2550,10 +2606,10 @@
           if (near) pushFx(g, { t: 'crosshair', x: near.x, y: near.y, r: near.r, life: 0.55, max: 0.55 });
         }
       }
-      // 普攻三连：动作与刀光同步轮换（左挥 → 右挥 → 上撩横扫）
+      // 普攻连招：动作按武器外观区分（枪矛突刺 / 双刀快刺 / 重武器劈砸 / 剑类挥砍）
       p.atkV = ((p.atkV || 0) + 1) % 3;
       const av = p.atkV;
-      playAction(g, p, 'atk' + av);
+      playAction(g, p, atkAction(g, av));
       // ---- 武器流派：决定攻击形态 ----
       const W = g.weapon || 'slash';
       const targets = [];
@@ -3204,7 +3260,7 @@
   return {
     DATA: { MODS, RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
-    newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, playAction, poseOf, ACTIONS, POSE_IDLE, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
+    newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, playAction, poseOf, ACTIONS, POSE_IDLE, atkAction, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier, weaponKind, WEAPON_KIND,
     makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS

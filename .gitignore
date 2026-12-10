@@ -1,2 +1,5 @@
 project.zip
+*.zip
+*.log
+isolate-*
 node_modules/

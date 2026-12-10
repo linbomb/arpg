@@ -100,9 +100,15 @@ function check(stats, opt) {
       const th = threshold(m, b, c, old, cur);
       const bad = Math.abs(c - b) > th.limit;
       if (bad) alarms++;
-      const se = seOf(m, cur);
-      const ci = m.rate ? `±${(se * 100).toFixed(1)}pp` : `±${se.toFixed(2)}`;
-      console.log(`  ${m.label.padEnd(5)} ${fmt(m, b).padStart(7)} → ${fmt(m, c).padStart(7)}  ${deltaStr(m, b, c).padStart(7)}${bad ? '  ⚠️' : ''}   （本次 ${ci}，判定线 ${m.rate ? (th.limit * 100).toFixed(1) + 'pp' : th.limit.toFixed(2)}）`);
+      // 打印合并标准误（基线 + 本次），只看单侧会在某一边为 0 时误判波动很小
+      const seb = seOf(m, old), sec = seOf(m, cur);
+      const merged = Math.sqrt(seb * seb + sec * sec);
+      // 没有存对应标准差的指标（如联动数）无法估计抽样误差，明确标「—」而不是假装 0
+      const known = m.rate || m.sd;
+      const num = (v) => m.k === 'avgTime' ? (v / 60).toFixed(1) + '分' : v.toFixed(2);
+      const ci = !known ? '—' : (m.rate ? `±${(merged * 100).toFixed(1)}pp` : `±${num(merged)}`);
+      const line = !known ? '—' : (m.rate ? (th.limit * 100).toFixed(1) + 'pp' : num(th.limit));
+      console.log(`  ${m.label.padEnd(5)} ${fmt(m, b).padStart(7)} → ${fmt(m, c).padStart(7)}  ${deltaStr(m, b, c).padStart(7)}${bad ? '  ⚠️' : ''}   （合并误差 ${ci}${known ? `，判定线 ${line}` : '，按实际意义阈值判定'}）`);
     }
     // 流派细分
     if (old.perStyle && cur.perStyle) {
@@ -111,7 +117,9 @@ function check(stats, opt) {
         const o = old.perStyle[sid], n2 = cur.perStyle[sid];
         if (!o) continue;
         const dw = n2.win - o.win;
-        const se = Math.sqrt(Math.max(0, n2.win * (1 - n2.win)) / Math.max(1, n2.n || 1));
+        const se = Math.sqrt(
+          Math.max(0, o.win * (1 - o.win)) / Math.max(1, o.n || 1) +
+          Math.max(0, n2.win * (1 - n2.win)) / Math.max(1, n2.n || 1));
         if (Math.abs(dw) > Math.max(0.05, 2 * se)) rows.push(`  ${sid.padEnd(8)} 通关 ${(o.win * 100).toFixed(0)}% → ${(n2.win * 100).toFixed(0)}%  ${dw > 0 ? '+' : ''}${(dw * 100).toFixed(1)}pp ⚠️`);
         else rows.push(`  ${sid.padEnd(8)} 通关 ${(o.win * 100).toFixed(0)}% → ${(n2.win * 100).toFixed(0)}%`);
       }

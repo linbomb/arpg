@@ -671,6 +671,7 @@
 
   const TUNE = {
     killsPerStage: 20,
+    killsGrow: 0.03,    // 每层所需击杀数的增长（原 0.05：30 层要杀 49 只，配合血量曲线必然超时）
     stageLimit: 100,
     maxDepth: 30,
     enemyHpGrow: 0.100,
@@ -679,6 +680,18 @@
     enemyCapPerDepth: 10,
     spawnBase: 0.34,
     spawnPerDepth: 0.022,
+    /* 刷怪节奏 / 同屏上限：原公式在 d<=3 与 d>=4 之间是两套硬分支，
+       间隔从 1.19s 直接跳到 0.22s（同屏 23 只 → 51 只），并且同屏上限
+       随层数涨到 132 只——实测阵亡时中位同屏 114 只，死前 1.5 秒挨 7.2 下。
+       猝死来自"被几十只同时围住"，不是单下伤害太高。 */
+    spawnGap0: 1.05,     // 第 1 层的刷怪间隔
+    spawnGapSlope: 0.020,// 每层缩短量（连续，不再分段）
+    spawnGapMin: 0.46,   // 间隔下限（原 0.22）
+    capBase0: 19,        // 同屏上限基数（原 20 / 42 两段）
+    capGrow: 1.5,        // 每层允许的同屏增量（原 +3，30 层达 132）
+    wave0: 3,            // 每波基础只数（原 4 层起直接 5+）
+    waveSlope: 0.10,     // 每层增量
+    waveMax: 7,          // 每波上限
     dropChance: 0,          // 肉鸽模式：不再随机掉落，每层三选一
     choiceCount: 3,
     skipGold: 22,
@@ -708,10 +721,12 @@
     shieldMax: 40,
     /* 难度曲线：档位墙 + 单次爆发封顶 */
     wallPow: 3,        // 越墙后血量增长指数（原 8）
-    wallCap: 90,         // 越墙后血量硬上限（原无上限，30 层达 1e8）
+    wallCap: 24,         // 越墙后血量硬上限（原无上限，30 层达 1e8）
     wallAtkPow: 0.2,     // 墙上对攻击的放大指数（原 0.3）
     hitCapPct: 0.45,     // 单次伤害最多占生命上限的比例（原无上限）
-    atkLate: 1.35,        // 后期攻击陡增系数（原 0.6，配合封顶后需要更陡的基础攻击）
+    atkLate: 1.9,         // 后期攻击陡增系数（原 0.6，配合封顶后需要更陡的基础攻击）
+    lateGrow: 0.0075,     // 后期血/攻共用的陡增斜率（原 0.0105：30 层血量 ×600，而玩家 DPS 只涨 ×62，
+                          // 实测 29 层单怪击杀耗时 2.2 秒 → 整层需 107 秒 > 100 秒上限，只能超时判负）
     /* 压力来源：玩家速度 124 远快于怪 30-64，近身怪整局只能蹭到十几下，
        所以真正的难度杠杆是"命中频率"，而不是单下伤害 */
     pressFrom: 6,        // 压力从第 6 层起才叠加（前几层保持原来的新手体验）
@@ -2391,7 +2406,7 @@
 
   /* 深度缩放：普通怪与层主共用一份，避免两处公式漂移 */
   function depthScale(g, d, wall) {
-    const late = Math.max(0, d - 16) * 0.0105;   // 后期陡增：放大"会不会选装备"的差距
+    const late = Math.max(0, d - 16) * TUNE.lateGrow;   // 后期陡增
     const rm = g.routeMod;
     const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
     const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
@@ -2455,7 +2470,7 @@
   function spawnWave(g) {
     const d = g.depth;
     const maxIdx = Math.min(4, Math.floor(d / 3));   // 普通池固定前 5 种，行为怪单独通道
-    const n = d <= 3 ? (2 + (g.rng() < 0.45 ? 1 : 0)) : (5 + Math.floor(d / 7) + (g.rng() < 0.5 ? 2 : 0));   // 前 3 层每波仅 2~3 只
+    const n = Math.min(TUNE.waveMax, Math.round(TUNE.wave0 + d * TUNE.waveSlope + (g.rng() < 0.5 ? 1 : 0)));
     // 只在左右两侧屏幕外生成：上下方向视野高 535，绕过去太远，横向最近
     const side = g.rng() < 0.5 ? 0 : Math.PI;
     const baseAng = side + (g.rng() - 0.5) * 1.0;
@@ -2523,11 +2538,9 @@
 
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
-    const cap = (g.depth <= 3 ? 20 : 42) + g.depth * 3;   // 怪物不再主动扑上来，同屏数量要收敛
+    const cap = Math.round(TUNE.capBase0 + g.depth * TUNE.capGrow);   // 同屏上限由清场能力决定，不随层数失控
     if (g.spawnTimer <= 0 && g.enemies.length < cap && !g.bossActive) {
-      g.spawnTimer = g.depth <= 3
-        ? 0.95 + g.depth * 0.08
-        : Math.max(0.22, 0.14 + g.depth * 0.010);   // 玩家要主动找怪，刷怪节奏中等
+      g.spawnTimer = Math.max(TUNE.spawnGapMin, TUNE.spawnGap0 - g.depth * TUNE.spawnGapSlope);
       spawnWave(g);
     }
 
@@ -3440,7 +3453,7 @@
     g.kills = 0;
     g.stageTime = 0; g.enrage = 0; g.guardUsed = false;
     const ramp = g.depth === 2 ? 0.62 : (g.depth === 3 ? 0.82 : 1);
-    g.killsNeed = Math.max(16, Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05) * ramp));
+    g.killsNeed = Math.max(16, Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * TUNE.killsGrow) * ramp));
     g.stageReady = false; g.paused = false;
     {
       healPlayer(g, g.player.maxHp * TUNE.healPerStage, '清层回血');

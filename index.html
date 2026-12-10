@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101230"></script>
+<script src="engine.js?v=202612101250"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -568,22 +568,19 @@ function drawWeaponBody(w, p, ghost){
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 
-function drawHeldWeapon(p, ap){
+function drawHeldWeapon(p, ap, pose){
   const w = weaponFx();
   const it = g && g.gear && g.gear.weapon;
   const img = weaponImg(it && it.img);
-  const attacking = ap > 0.001;
+  const anim = p.anim;
+  const attacking = !!(anim && anim.type !== 'idle' && anim.t < anim.dur);
   const sw = attacking ? Math.pow(1 - ap, 0.62) : 1;   // 前段快、后段收：打击更有力
 
-  // 基准姿态：图标多为斜放，静止时斜持在身前
   const base = -0.45;
-  const av = (g.player && g.player.atkV) || 0;   // 三连击：武器摆动幅度/方向不同
   let ang;
   if (g.up.whirl && attacking)      ang = -1.3 + sw * 6.0;
   else if (g.up.sweep && attacking) ang = base - 0.85 + sw * 2.0;
-  else if (attacking)               ang = av === 1 ? (base + 0.95 - sw * 1.9)
-                                          : av === 2 ? (base - 1.52 + sw * 2.95)
-                                          : (base - 1.05 + sw * 2.05);
+  else if (pose)                    ang = pose.ang + (attacking ? 0 : Math.sin(g.time * 2.6) * 0.05);
   else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
 
   const gx = p.r * 0.80, gy = p.r * 0.22;
@@ -1255,7 +1252,8 @@ function draw(){
 
   // 身体：随朝向旋转，动作由当前武器 + 攻击形态决定
   const ap = Math.min(1, p.atkAnim / 0.13);
-  const mo = playerMotion(ap);
+  const pose = (E.poseOf ? E.poseOf(p) : null) || { ang: -0.45, rot: 0, lunge: 0, sx: 1, sy: 1 };
+  const mo = (g.up.whirl || g.up.sweep) ? playerMotion(ap) : pose;   // 升级形态仍走旧逻辑
   ctx.save();
   ctx.rotate(p.face + mo.rot);
   ctx.translate(mo.lunge, 0);
@@ -1290,7 +1288,7 @@ function draw(){
   ctx.arc(p.r*0.39, -p.r*0.34, p.r*0.07, 0, 6.283);
   ctx.arc(p.r*0.39,  p.r*0.34, p.r*0.07, 0, 6.283); ctx.fill();
   // 手持武器（跟随朝向 + 攻击动作）
-  drawHeldWeapon(p, ap);
+  drawHeldWeapon(p, ap, pose);
   ctx.restore();
   ctx.restore();
 

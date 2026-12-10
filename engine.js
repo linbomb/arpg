@@ -78,6 +78,139 @@
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
 
+  /* ============================================================
+     施法动作系统：每个动作 = 若干关键帧（相对朝向的武器角度 + 身体姿态）
+     播放新动作时以「当前姿态」为起点，保证任意技能顺序都连贯（不会瞬间回正）
+     ============================================================ */
+  const POSE_IDLE = { ang: -0.45, rot: 0, lunge: 0, sx: 1, sy: 1 };
+  const ACTIONS = {
+    // 普攻三连：左挥 → 右挥 → 上撩横扫（每次的起点=上一次的收招位）
+    atk0: { dur: 0.21, keys: [
+      { ang:  0.86, rot:  0.12, lunge:  2, sx: 1.05, sy: 0.95 },
+      { ang: -1.02, rot: -0.14, lunge:  8, sx: 0.96, sy: 1.05 },
+      { ang: -0.72, rot: -0.03, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    atk1: { dur: 0.21, keys: [
+      { ang: -0.80, rot: -0.11, lunge:  2, sx: 1.04, sy: 0.96 },
+      { ang:  0.94, rot:  0.14, lunge:  8, sx: 0.96, sy: 1.05 },
+      { ang:  0.62, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    atk2: { dur: 0.25, keys: [
+      { ang:  0.70, rot:  0.09, lunge:  1, sx: 1.03, sy: 0.97 },
+      { ang: -1.42, rot: -0.18, lunge: 10, sx: 0.95, sy: 1.06 },
+      { ang:  0.35, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收招停在右侧，下一次左挥衔接更顺
+    // 突进/冲锋：压低重心前冲，武器前指
+    thrustRun: { dur: 0.30, keys: [
+      { ang:  0.62, rot: -0.22, lunge: -3, sx: 0.93, sy: 1.08 },
+      { ang: -0.15, rot:  0.12, lunge: 15, sx: 1.08, sy: 0.93 },
+      { ang: -0.38, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+    // 连斩：左右快挥三次
+    flurry: { dur: 0.44, keys: [
+      { ang:  0.75, rot:  0.12, lunge:  3, sx: 1.04, sy: 0.96 },
+      { ang: -0.95, rot: -0.12, lunge:  9, sx: 0.97, sy: 1.04 },
+      { ang:  0.95, rot:  0.12, lunge:  9, sx: 0.97, sy: 1.04 },
+      { ang: -0.90, rot: -0.10, lunge:  7, sx: 0.98, sy: 1.03 },
+      { ang: -0.60, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 旋转类（剑舞/旋风斩/千刃）：武器绕身一圈
+    spin: { dur: 0.52, keys: [
+      { ang: -0.45, rot:  0.00, lunge:  0, sx: 1.00, sy: 1.00 },
+      { ang: -0.30, rot:  3.14, lunge:  2, sx: 1.06, sy: 0.96 },
+      { ang: -0.45, rot:  6.28, lunge:  0, sx: 1.00, sy: 1.00 } ] },
+    // 震地：举高后砸下
+    slam: { dur: 0.34, keys: [
+      { ang: -1.55, rot: -0.12, lunge: -2, sx: 0.97, sy: 1.10 },
+      { ang:  0.30, rot:  0.16, lunge:  9, sx: 1.06, sy: 0.88 },
+      { ang: -0.35, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 重劈：大后摆 → 猛劈
+    heavyChop: { dur: 0.36, keys: [
+      { ang:  1.90, rot:  0.26, lunge: -3, sx: 0.96, sy: 1.08 },
+      { ang: -0.55, rot: -0.20, lunge: 12, sx: 1.07, sy: 0.94 },
+      { ang: -0.50, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 直刺/贯穿：后拉 → 直刺
+    thrust: { dur: 0.26, keys: [
+      { ang:  0.75, rot: -0.10, lunge: -4, sx: 0.97, sy: 1.05 },
+      { ang: -0.05, rot:  0.08, lunge: 16, sx: 1.08, sy: 0.94 },
+      { ang: -0.30, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+    // 快刺（背刺/毒刃）：短促出手
+    stab: { dur: 0.17, keys: [
+      { ang:  0.35, rot: -0.06, lunge: -2, sx: 0.98, sy: 1.03 },
+      { ang: -0.12, rot:  0.06, lunge: 11, sx: 1.05, sy: 0.97 },
+      { ang: -0.30, rot:  0.00, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 射击：后坐
+    shoot: { dur: 0.15, keys: [
+      { ang: -0.20, rot: -0.04, lunge: -5, sx: 1.03, sy: 0.98 },
+      { ang: -0.45, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+    // 连射/散弹：三次后坐
+    shoot3: { dur: 0.30, keys: [
+      { ang: -0.20, rot: -0.05, lunge: -5, sx: 1.03, sy: 0.98 },
+      { ang: -0.45, rot:  0.01, lunge:  0, sx: 1.00, sy: 1.00 },
+      { ang: -0.22, rot: -0.05, lunge: -5, sx: 1.03, sy: 0.98 },
+      { ang: -0.45, rot:  0.01, lunge:  0, sx: 1.00, sy: 1.00 },
+      { ang: -0.24, rot: -0.04, lunge: -4, sx: 1.02, sy: 0.99 },
+      { ang: -0.45, rot:  0.00, lunge:  0, sx: 1.00, sy: 1.00 } ] },
+    // 施法（箭雨/陨石/火球）：举高蓄力 → 落下
+    castUp: { dur: 0.40, keys: [
+      { ang: -1.45, rot: -0.10, lunge: -3, sx: 0.97, sy: 1.12 },
+      { ang: -1.60, rot: -0.14, lunge: -4, sx: 0.96, sy: 1.14 },
+      { ang: -0.30, rot:  0.10, lunge:  7, sx: 1.05, sy: 0.95 },
+      { ang: -0.45, rot:  0.00, lunge:  0, sx: 1.00, sy: 1.00 } ] },
+    // 后跃：整体向后位移
+    backstep: { dur: 0.24, keys: [
+      { ang: -0.60, rot: -0.06, lunge: -6, sx: 1.04, sy: 0.96 },
+      { ang: -0.20, rot:  0.04, lunge: -16, sx: 0.98, sy: 1.02 },
+      { ang: -0.45, rot:  0.00, lunge:  0, sx: 1.00, sy: 1.00 } ] }
+  };
+  // 技能 → 动作类型
+  const SKILL_ANIM = {
+    dash: 'thrustRun', charge: 'thrustRun', blink: 'backstep',
+    flurry: 'flurry',
+    storm: 'spin', whirlwind: 'spin', bladeStorm: 'spin', frostNova: 'spin',
+    quake: 'slam',
+    cleave: 'heavyChop', headshot: 'heavyChop',
+    pierce: 'thrust', sweep2: 'thrust', arcaneBeam: 'thrust', poisonDart: 'thrust', pierceArrow: 'thrust',
+    backstab: 'stab', poison: 'stab', apRound: 'stab',
+    scatter: 'shoot3', tripleShot: 'shoot3', fanBlades: 'shoot3',
+    arrowRain: 'castUp', fireball: 'castUp'
+  };
+
+  function samplePose(a) {
+    const u = Math.max(0, Math.min(1, a.t / a.dur));
+    const pts = [a.from].concat(a.keys);
+    const n = pts.length - 1;
+    const f = u * n, i = Math.min(n - 1, Math.floor(f)), k = f - i;
+    const A = pts[i], B = pts[i + 1];
+    const e = k * k * (3 - 2 * k);   // smoothstep：起收都缓，中段快
+    return {
+      ang:   A.ang   + (B.ang   - A.ang)   * e,
+      rot:   A.rot   + (B.rot   - A.rot)   * e,
+      lunge: A.lunge + (B.lunge - A.lunge) * e,
+      sx:    A.sx    + (B.sx    - A.sx)    * e,
+      sy:    A.sy    + (B.sy    - A.sy)    * e
+    };
+  }
+  // 播放动作：以当前姿态为起点（关键：任意技能连放都不会姿态跳变）
+  function playAction(g, p, type) {
+    const A = ACTIONS[type];
+    if (!A) return;
+    const from = p.anim ? samplePose(p.anim) : Object.assign({}, POSE_IDLE);
+    p.anim = { type, t: 0, dur: A.dur, from, keys: A.keys };
+    p.atkAnim = A.dur;
+  }
+  function poseOf(p) {
+    if (!p || !p.anim) return Object.assign({}, POSE_IDLE);
+    return samplePose(p.anim);
+  }
+  // 每帧推进动作；播完自动平滑回到待机
+  function tickAnim(p, dt) {
+    if (!p.anim) return;
+    p.anim.t += dt;
+    if (p.anim.t >= p.anim.dur && p.anim.type !== 'idle') {
+      const cur = samplePose(p.anim);
+      // 整圈旋转后 2π ≡ 0：归一化，避免下一动作为了对齐数值而反向转一圈
+      const TAU = Math.PI * 2;
+      cur.rot = ((cur.rot + Math.PI) % TAU + TAU) % TAU - Math.PI;
+      p.anim = { type: 'idle', t: 0, dur: 0.18, from: cur, keys: [Object.assign({}, POSE_IDLE)] };
+    }
+  }
+
   /* ---- 武器专属辅助：只对特定武器生效，把弱流派拉起来 ---- */
   const WEAPON_MODS = {
     meteorExtra:      { id:'meteorExtra',      name:'陨石分裂', weapon:'meteor',    icon:'☄', desc:'陨石同时砸向 2 个位置' },
@@ -1516,6 +1649,7 @@
       g._dmgN = 0;
     }
     p.skLock = g.time + (sk.lock || 0.5);   // 全局施法后摇
+    playAction(g, p, SKILL_ANIM[sk.id] || 'atk0');   // 施法动作（与上一个动作姿态衔接）
     // 技能效果距离：至少够到当前目标，再叠加各自的射程倍率
     // 技能范围：至少够到当前目标，但最多不超过射程 2 倍（防止击退把 near 推远后范围无限膨胀）
     const sR = Math.min(Math.max(p.range * (sk.rmul || 1), near ? dist(near, p) + near.r + 6 : 0), p.range * 2.0);
@@ -2382,6 +2516,7 @@
 
     /* --- 攻击 --- */
     p.atkAnim = Math.max(0, p.atkAnim - dt);
+    tickAnim(p, dt);
     p.atkCd -= dt;
     // 朝向：有摇杆输入时已设置，否则朝最近敌人
     if (near && !(g.input && g.input.active && (g.input.dx || g.input.dy))) {
@@ -2415,7 +2550,10 @@
           if (near) pushFx(g, { t: 'crosshair', x: near.x, y: near.y, r: near.r, life: 0.55, max: 0.55 });
         }
       }
-      p.atkAnim = 0.13;
+      // 普攻三连：动作与刀光同步轮换（左挥 → 右挥 → 上撩横扫）
+      p.atkV = ((p.atkV || 0) + 1) % 3;
+      const av = p.atkV;
+      playAction(g, p, 'atk' + av);
       // ---- 武器流派：决定攻击形态 ----
       const W = g.weapon || 'slash';
       const targets = [];
@@ -2501,9 +2639,6 @@
           targets.push({ e, mult: da <= FRONT ? 1 : 0.6 });
         }
         const kd = weaponKind(g);
-        // 三连击：每次普攻轮换动作（0/1/2），由渲染层按 variant 画不同刀光
-        p.atkV = ((p.atkV || 0) + 1) % 3;
-        const av = p.atkV;
         if (kd === 'melee') {
           pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dist(near, p), life: 0.16 + av * 0.015, max: 0.16 + av * 0.015, big: isCrit, variant: av });
         } else {
@@ -3069,7 +3204,7 @@
   return {
     DATA: { MODS, RARITY, TRIGGERS, WEAPONS, WEAPON_MODS, MECHANICS, TIER_W, BASES, SLOTS, SLOT_NAME, AFFIXES, EKINDS, TUNE, SYNERGY, AWAKEN, PREFIX_BY_STAT, SUFFIX, STYLES, UNIQUES, SETS, CURSES, TRIG_MOD, MECH_CLASS, WEAPON_SKILL },
     mulberry32, clamp,
-    newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
+    newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, playAction, poseOf, ACTIONS, POSE_IDLE, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier, weaponKind, WEAPON_KIND,
     makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS

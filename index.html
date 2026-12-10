@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101555"></script>
+<script src="engine.js?v=202612101610"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -588,34 +588,35 @@ function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
   };
 
-  // 拳头：明显的握拳（手掌 + 四指 + 拇指），比手臂更亮一档
-  const fist = (hx, hy, r) => {
+  // 拳头：暖色手套（与冷银武器、蓝色身体都区分开），实心+深描边，小尺寸最清楚
+  const fist = (hx, hy, r, tone) => {
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
-    ctx.fillStyle = 'rgba(4,10,20,.95)';
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.40, r * 1.16, 0, 0, 6.283); ctx.fill();
-    const fg = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 0, 0, 0, r * 1.3);
-    fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.55, '#d2ebff'); fg.addColorStop(1, '#78b6e8');
+    ctx.fillStyle = 'rgba(20,10,4,.9)';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.02, r * 1.26, 0, 0, 6.283); ctx.fill();
+    const fg = ctx.createRadialGradient(-r * 0.3, -r * 0.5, 0, 0, 0, r * 1.35);
+    if (tone === 'back') { fg.addColorStop(0, '#e8c9a0'); fg.addColorStop(1, '#a8825a'); }
+    else { fg.addColorStop(0, '#ffeed4'); fg.addColorStop(0.55, '#f0cfa4'); fg.addColorStop(1, '#c49a6c'); }
     ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.22, r * 1.00, 0, 0, 6.283); ctx.fill();
-    // 指节（沿武器方向的四个凸起，有缝）
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = 'rgba(60,110,160,.55)'; ctx.lineWidth = Math.max(0.7, r * 0.09);
-    for (let i = -1.5; i <= 1.5; i++) {
-      ctx.beginPath(); ctx.arc(r * 0.66, i * r * 0.46, r * 0.32, 0, 6.283); ctx.fill(); ctx.stroke();
-    }
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.88, r * 1.10, 0, 0, 6.283); ctx.fill();
+    // 指缝（两道浅沟，暗示四指合拢）
+    ctx.strokeStyle = 'rgba(120,78,40,.45)'; ctx.lineWidth = Math.max(0.6, r * 0.075);
+    ctx.beginPath(); ctx.moveTo(-r * 0.58, r * 0.16); ctx.lineTo(r * 0.58, r * 0.16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-r * 0.50, r * 0.60); ctx.lineTo(r * 0.50, r * 0.60); ctx.stroke();
     // 拇指
-    ctx.beginPath(); ctx.arc(-r * 0.34, r * 0.82, r * 0.38, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-r * 0.42, -r * 0.78, r * 0.34, r * 0.22, -0.5, 0, 6.283);
+    ctx.fillStyle = tone === 'back' ? '#c9a878' : '#e5bd8c'; ctx.fill();
+    ctx.strokeStyle = 'rgba(120,78,40,.4)'; ctx.lineWidth = Math.max(0.5, r * 0.06); ctx.stroke();
     ctx.restore();
   };
 
   if (twoHanded) {
-    const bx = gripX - Math.cos(ang) * R * 0.76;
-    const by = gripY - Math.sin(ang) * R * 0.76;
-    arm(baseAng + 0.95, bx, by, R * 0.30, '#a8d4f6', '#6ba6da');
-    fist(bx, by, R * 0.175);
+    const bx = gripX - Math.cos(ang) * R * 0.95;
+    const by = gripY - Math.sin(ang) * R * 0.95;
+    arm(baseAng + 0.60, bx, by, R * 0.28, '#a8d4f6', '#6ba6da');
+    fist(bx, by, R * 0.135, 'back');
   }
   arm(baseAng - 0.48, gripX, gripY, R * 0.34, '#e2f2ff', '#8cc4ee');
-  fist(gripX, gripY, R * 0.205);
+  fist(gripX, gripY, R * 0.165);
 }
 
 function drawHeldWeapon(p, ap, pose){
@@ -646,7 +647,7 @@ function drawHeldWeapon(p, ap, pose){
   if (img) {
     const S0 = p.r * 2.75, ox0 = -S0 * 0.42, oy0 = -S0 * 0.58;
     const ca0 = Math.cos(ang), sa0 = Math.sin(ang);
-    const hx0 = ox0 + S0 * 0.50, hy0 = oy0 + S0 * 0.56;
+    const hx0 = ox0 + S0 * 0.40, hy0 = oy0 + S0 * 0.60;
     drawArmsToGrip(p, gx + hx0 * ca0 - hy0 * sa0, gy + hx0 * sa0 + hy0 * ca0, ang, _twoHand);
   } else {
     const L0 = p.r * 1.5;

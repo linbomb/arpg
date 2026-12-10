@@ -846,13 +846,18 @@
       const before = p.hp;
       p.hp = Math.min(p.maxHp, p.hp + h);
       const over = h - (p.hp - before);
+      recSurv(g, 'heal', '机制·吸血', p.hp - before);
       // 血盾：溢出转护盾
       if (over > 0 && g.syn.has('bloodShield') && g.res.shieldMax > 0) {
+        const b2 = g.res.shield;
         g.res.shield = Math.min(g.res.shieldMax, g.res.shield + over);
+        recSurv(g, 'shield', '协同·血盾', g.res.shield - b2);
       }
       // 觉醒：伤害 15% 额外转护盾
       if (g.awake === 'lifesteal' && g.res.shieldMax > 0) {
+        const b3 = g.res.shield;
         g.res.shield = Math.min(g.res.shieldMax, g.res.shield + Math.round(ctx.dmg * 0.15 * ctx.power));
+        recSurv(g, 'shield', '觉醒·吸血', g.res.shield - b3);
       }
     },
     explode(g, ctx) {
@@ -868,7 +873,9 @@
     shield(g, ctx) {
       const r = g.res;
       r.shieldMax = TUNE.shieldMax * (1 + (ctx.bonus || 0)) * (g.awake === 'shield' ? 2 : 1) * (g.up.master === 'guardian' ? 1.8 : 1);
+      const b0 = r.shield;
       r.shield = Math.min(r.shieldMax, r.shield + r.shieldMax * 0.18 * ctx.power);
+      recSurv(g, 'shield', '机制·护盾', r.shield - b0);
     },
     combo(g, ctx) {
       const r = g.res;
@@ -1623,9 +1630,12 @@
       const heal = dmg * 0.04, before = p0.hp;
       p0.hp = Math.min(p0.maxHp, p0.hp + heal);
       const over = heal - (p0.hp - before);
+      recSurv(g, 'heal', '传说·血族', p0.hp - before);
       if (over > 0 && g.res) {
         const cap = Math.max(40, g.res.shieldMax || 0);   // 护盾上限已随等级成长
+        const bs = g.res.shield || 0;
         g.res.shield = Math.min(cap, (g.res.shield || 0) + over);
+        recSurv(g, 'shield', '传说·血族溢出', (g.res.shield || 0) - bs);
         pushFx(g, { t: 'ring', x: p0.x, y: p0.y, color: '#8ab4ff', life: 0.3, max: 0.3, r: 24 });
       }
       if (g.rng() < 0.45) {
@@ -1649,6 +1659,7 @@
       pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#8fd0ff', life: 0.25, max: 0.25, r: 70 });
     }
     e.hp -= dmg; e.flash = 0.14;
+    if (g._surv) g._surv.dealt += dmg;   // 测试用：累计总输出
     // 测试用：伤害来源归因（仅在 g._dmgBy 存在时记录，正式流程不设此字段，不影响数值）
     if (g._dmgBy) {
       const src = (opts && opts.src) || g._curSrc || '其他';
@@ -1690,6 +1701,15 @@
   function selfRadius(p, s) {
     const r = s.radius || 60;
     return s.hitAll || s.id === 'storm' || s.id === 'bladeStorm' ? Math.max(r, p.range * 1.05) : r;
+  }
+
+  /* 测试用：生存数值统计（治疗 / 护盾 / 承伤 / 减免）。
+     仅在 g._surv 存在时记录，正式流程不设此字段，不影响任何数值。 */
+  function recSurv(g, kind, src, amt) {
+    if (!g._surv) return;
+    const m = g._surv[kind] || (g._surv[kind] = {});
+    const o = m[src] || (m[src] = { amt: 0, n: 0 });
+    o.amt += amt; o.n++;
   }
 
   // 测试用：记录技能没能释放的原因（仅在 g._skStat 存在时生效，正式流程不设此字段，不影响数值）
@@ -2099,6 +2119,7 @@
           homeX: e.x, homeY: e.y, aggro: false, _rush: false, sight: 150,
           wanderT: g.rng() * 2, wanderA: g.rng() * 6.283,
           hp: nhp, maxHp: nhp, atk: e.atk * 0.62,
+          kind: e.kind || 'slime', kname: (e.kname || '裂体') + '·分裂',
           speed: e.speed * 1.15, r: e.r * 0.68, color: e.color, xp: e.xp * 0.45,
           cd: 0, flash: 0, dead: false, kx: 0, ky: 0, spawn: 0.12,
           ai: 'split', gen
@@ -2167,11 +2188,15 @@
     }
     // 套装：血族 4 件击杀回血
     if (g._setLifesteal) {
+      const b4 = g.player.hp;
       g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * g._setLifesteal);
+      recSurv(g, 'heal', '套装·血族', g.player.hp - b4);
     }
     // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
     if (hasUnique(g, 'bloodthirst')) {
+      const b5 = g.player.hp;
       g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * 0.03);
+      recSurv(g, 'heal', '传说·嗜血', g.player.hp - b5);
       for (let i = 0; i < 4; i++) {
         pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 14, y: e.y + (g.rng() - 0.5) * 14,
           tx: g.player.x, ty: g.player.y, color: '#ff4d4d', r: 2.6,
@@ -2357,6 +2382,7 @@
       x: ex, y: ey, homeX: ex, homeY: ey, aggro: false, _rush: false, sight: 145 + g.rng() * 45,
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
+      kind: k.id, kname: k.name,
       speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.5,
       ai: k.ai || null, blast: k.blast || 0, shootR: k.shootR || 0, keep: k.keep || 0,
@@ -2449,6 +2475,7 @@
     g.enemies.push({
       x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
       hp, maxHp: hp, atk: 6 * atkS, speed: 36, r: 30,
+      kind: 'boss', kname: '层主',
       color: '#b03030', xp: 18, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.5, boss: true, name: '层主'
     });
@@ -2483,7 +2510,9 @@
     if (g.res.regenPct > 0 && p.hp > 0) {
       const sinceHit = g.time - (g.res.lastHitT || -99);
       if (g.awake === 'regen' || sinceHit >= 0.6) {
+        const b6 = p.hp;
         p.hp = Math.min(p.maxHp, p.hp + p.maxHp * g.res.regenPct * dt);
+        recSurv(g, 'heal', '机制·再生', p.hp - b6);
       }
     }
 
@@ -2914,7 +2943,7 @@
           for (const e2 of g.enemies.slice()) {
             if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true, src: '自爆波及' });
           }
-          if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, Math.min(e.atk, 26)); if (g.over) return; }
+          if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, Math.min(e.atk, 26), e); if (g.over) return; }
           g.shake = Math.min(3, (g.shake || 0) + 0.6);
           e.hp = 0; killEnemy(g, e);
           continue;
@@ -2967,7 +2996,7 @@
             for (const e2 of g.enemies.slice()) {
               if (e2 && e2.hp > 0 && e2 !== e && Math.hypot(e2.x - e.x, e2.y - e.y) <= R) dealDamage(g, e2, e.atk * 1.2, { noChain: true, src: '自爆波及' });
             }
-            if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, e.atk); if (g.over) return; }
+            if (Math.hypot(p.x - e.x, p.y - e.y) <= R + p.r) { hurtPlayer(g, e.atk, e); if (g.over) return; }
             g.shake = Math.min(3, (g.shake || 0) + 0.7);
             e.hp = 0; killEnemy(g, e);
             continue;
@@ -3002,7 +3031,7 @@
           e.cd -= dt;
           if (e.cd <= 0) {
             e.cd = 0.9;
-            hurtPlayer(g, e.atk);
+            hurtPlayer(g, e.atk, e);
             if (g.over) return;
           }
         }
@@ -3130,7 +3159,9 @@
         pushFx(g, { t: 'line', x: s.x, y: s.y, x2: tgt.x, y2: tgt.y, color: '#c0a8ff', life: 0.12, max: 0.12 });
         // 血契：召唤物伤害吸血
         if (g.syn && g.syn.has('bloodPact')) {
+          const b7 = g.player.hp;
           g.player.hp = Math.min(g.player.maxHp, g.player.hp + Math.max(1, Math.round(d * 0.06)));
+          recSurv(g, 'heal', '协同·血契', g.player.hp - b7);
         }
       }
     }
@@ -3245,11 +3276,14 @@
     return near;
   }
 
-  function hurtPlayer(g, raw) {
+  function hurtPlayer(g, raw, e) {
     const p = g.player, r = g.res;
     let dmg = Math.max(1, Math.round(raw));
+    const from = e ? (e.kname || e.kind || '未知怪') : '弹幕';
+    recSurv(g, 'raw', from, dmg);
     // 传说：幽影（概率闪避）
     if (hasUnique(g, 'wraith') && g.rng() < 0.25) {
+      recSurv(g, 'dodge', '幽影', 1);
       p.wraithT = 0.7;
       pushFx(g, { t: 'smoke', x: p.x, y: p.y, life: 0.42, max: 0.42 });
       pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '闪避', color: '#c8b4ff', life: 0.6, max: 0.6 });
@@ -3259,6 +3293,7 @@
     if (hasUnique(g, 'guardian') && !g.guardUsed && p.hp - dmg <= 0) {
       g.guardUsed = true;
       p.hp = 1;
+      recSurv(g, 'guard', '守护', 1);
       pushFx(g, { t: 'shieldBurst', x: p.x, y: p.y, life: 0.6, max: 0.6 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
       pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1, crit: true });
@@ -3281,11 +3316,16 @@
       }
     }
     // 减伤
-    if (r.dr > 0) dmg = Math.max(1, Math.round(dmg * (1 - r.dr)));
+    if (r.dr > 0) {
+      const nd = Math.max(1, Math.round(dmg * (1 - r.dr)));
+      recSurv(g, 'blocked', '减伤', dmg - nd);
+      dmg = nd;
+    }
     // 护盾先吃
     if (r.shield > 0) {
       const absorb = Math.min(r.shield, dmg);
       r.shield -= absorb; dmg -= absorb;
+      recSurv(g, 'absorb', '护盾', absorb);
       pushFx(g, { t: 'text', x: p.x + 12, y: p.y - 30, txt: '⛨' + Math.round(absorb), color: '#8ab4ff', life: 0.7, max: 0.7 });
       // 质变·荆棘：护盾破碎时对周围造成最大生命 40% 伤害
       if (r.shield <= 0 && absorb > 0 && g.mut && g.mut.has('shield')) {
@@ -3304,6 +3344,7 @@
     if (dmg > 0) {
       p.hp -= dmg; p.flash = 0.16;
       g.res.lastHitT = g.time;
+      recSurv(g, 'taken', from, dmg);
       // 荆棘：反弹伤害给周围敌人
       if (g.res.thornsPct > 0) {
         const back = Math.max(1, Math.round(dmg * g.res.thornsPct));
@@ -3349,7 +3390,11 @@
     const ramp = g.depth === 2 ? 0.62 : (g.depth === 3 ? 0.82 : 1);
     g.killsNeed = Math.max(16, Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05) * ramp));
     g.stageReady = false; g.paused = false;
-    g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
+    {
+      const b8 = g.player.hp;
+      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
+      recSurv(g, 'heal', '清层回血', g.player.hp - b8);
+    }
     // 路线效果（只作用于本层）
     const route = g.nextRoute; g.nextRoute = null;
     g.routeMod = null;

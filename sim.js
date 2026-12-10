@@ -160,7 +160,19 @@ function runOne(seed, mode, opt) {
   const g = E.newGame(seed);
   g.noFx = true;      // 模拟不需要特效，显著提速
   g._killBy = {};     // 击杀归因：统计各技能/普攻的击杀占比
+  const surv = !!(opt && opt.surv);
   const picks = {};   // 选择构成：装备/特效/淬炼/路线/跳过 各拿了多少
+  if (surv) { g._surv = { heal: {}, shield: {}, raw: {}, taken: {}, absorb: {}, blocked: {}, dodge: {}, guard: {}, dealt: 0 }; g._dmgBy = {}; }
+  const sum = (o) => Object.values(o || {}).reduce((a, x) => a + x.amt, 0);
+  const snap = (d) => ({
+    d, t: Math.round(g.time),
+    dealt: Math.round(g._surv.dealt),
+    raw: Math.round(sum(g._surv.raw)), taken: Math.round(sum(g._surv.taken)),
+    absorb: Math.round(sum(g._surv.absorb)), blocked: Math.round(sum(g._surv.blocked)),
+    heal: Math.round(sum(g._surv.heal)), shield: Math.round(sum(g._surv.shield)),
+    hp: Math.round(g.player.hp), maxHp: Math.round(g.player.maxHp),
+    atk: Math.round(g.player.atk), dr: +(g.res.dr || 0).toFixed(3)
+  });
   // 开局特性：按种子确定性选择（模拟"玩家选一个"）
   if (g.perkPending && g.perkChoices && g.perkChoices.length) {
     E.choosePerk(g, g.perkChoices[seed % g.perkChoices.length]);
@@ -171,15 +183,18 @@ function runOne(seed, mode, opt) {
     if (st && st.need && st.need.length) g._prefMech = st.need[0];
   }
   const maxTicks = Math.ceil(TIME_CAP / dt) + 8;
-  let tick = 0;
+  let tick = 0, lastDepth = g.depth;
+  const curve = surv ? [snap(lastDepth)] : null;
   // 走位：游戏内已自动寻路/自动朝最近敌人，模拟不额外干预（真人站桩也是最优解）
   while (!g.over && tick < maxTicks) {
     if (g.choosing) { chooseByStrategy(g, mode, picks); continue; }
     // 奖励现在是累计制：模拟里立刻领取，保证与之前行为一致
     if ((g.pendingChoices || 0) > 0 && E.openPending(g)) { chooseByStrategy(g, mode, picks); continue; }
     E.step(g, dt); tick++;
+    if (surv && g.depth !== lastDepth) { curve.push(snap(lastDepth)); lastDepth = g.depth; }
     if (g.time > TIME_CAP) break;
   }
+  if (surv && curve[curve.length - 1].d === lastDepth) curve.push(snap(lastDepth));
 
   /* 结束原因：通关 / 阵亡 / 僵局硬超时（层内超 stageLimit+110 秒判负）/ 模拟时间上限 / 步数上限 */
   let end;
@@ -188,7 +203,7 @@ function runOne(seed, mode, opt) {
   else if (g.stageTime > T.stageLimit + 110) end = 'stall';
   else end = 'dead';
 
-  return {
+  const out = {
     end, seed,
     depth: Math.min(g.depth, T.maxDepth), win: g.win, time: Math.round(g.time), level: g.level,
     kills: g.killsTotal, bonds: g.bonds.length,
@@ -202,6 +217,32 @@ function runOne(seed, mode, opt) {
     killBy: g._killBy,
     picks
   };
+  if (surv) {
+    const s = g._surv;
+    const flat = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, Math.round(v.amt * 100) / 100]));
+    out.curve = curve;
+    out.surv = {
+      dealt: Math.round(s.dealt),
+      raw: Math.round(sum(s.raw)), taken: Math.round(sum(s.taken)),
+      absorb: Math.round(sum(s.absorb)), blocked: Math.round(sum(s.blocked)),
+      heal: Math.round(sum(s.heal)), shield: Math.round(sum(s.shield)),
+      dodgeN: Object.values(s.dodge).reduce((a, x) => a + x.n, 0),
+      guardN: Object.values(s.guard).reduce((a, x) => a + x.n, 0),
+      takenBy: flat(s.taken), rawBy: flat(s.raw), healBy: flat(s.heal), shieldBy: flat(s.shield),
+      absorbBy: flat(s.absorb), blockedBy: flat(s.blocked)
+    };
+    out.dmgBy = Object.fromEntries(Object.entries(g._dmgBy || {}).map(([k, v]) => [k, Math.round(v.dmg)]));
+    out.mechs = Object.entries(g.mechLv || {}).map(([k, v]) => `${k}:${v}`);
+    out.uniques = Object.keys(g.gear).filter(k => g.gear[k] && g.gear[k].unique).map(k => g.gear[k].unique);
+    out.sets = (g.sets || []).map(x => `${x.id}:${x.n}`);
+    out.muts = g.mut ? [...g.mut] : [];
+    out.syns = g.syn ? [...g.syn] : [];
+    out.perk = g.perk ? g.perk.id : null;
+    out.weapon = g.weapon || null;
+    out.finalAtk = Math.round(g.player.atk);
+    out.finalHp = Math.round(g.player.maxHp);
+  }
+  return out;
 }
 
 /* ---------- 汇总 ---------- */

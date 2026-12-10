@@ -392,6 +392,7 @@
     { id: 'sacrifice',   name: '献祭',   desc: '攻击消耗 4% 最大生命换取 +60% 伤害' },
     { id: 'hunter',      name: '猎杀',   desc: '标记目标受到 +50% 伤害，击杀后转移并永久 +2% 攻击' },
     { id: 'wraith',      name: '幽影',   desc: '25% 概率闪避攻击，闪避后短暂加速' },
+    { id: 'backstep',    name: '后跃',   desc: '受击时 40% 概率向后方跃开，脱离包围（2.5 秒冷却）' },
     { id: 'resonance',   name: '共鸣',   desc: '每次释放技能 +10% 攻击（最多 5 层），3 秒不释放清零' }
   ];
 
@@ -416,7 +417,7 @@
     '短剑': [
       { id: 'dash',   name: '突进',   tier: '小', cd: 3.0,  w: 3, dist: 18, rmul: 2.2, desc: '短CD机动：向前突进，穿过沿途敌人' },
       { id: 'flurry', name: '连斩',   tier: '中', cd: 6.0,  w: 2, mult: 2.4, rmul: 0.9, desc: '中CD爆发：连续快斩，240% 伤害' },
-      { id: 'blink',  name: '后跃',   tier: '保', cd: 11.0, w: 1, dist: 40, rmul: 1.0, desc: '长CD保命：被围住时大幅后跃脱离' }
+      { id: 'storm',  name: '剑舞',   tier: '大', cd: 11.0, w: 1, mult: 0.6, hits: 4, radius: 48, rmul: 1.0, self: 1, desc: '大招：身周剑舞，半径 48 内连斩 4 次，每次 60%' }
     ],
     '战斧': [
       { id: 'quake',     name: '震地',   tier: '小', cd: 3.0,  w: 3, radius: 34, mult: 0.5, knock: 9, rmul: 0.9, desc: '短CD：砸地，半径内 50% 伤害并击退' },
@@ -2885,6 +2886,20 @@
       pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1, crit: true });
       g.shake = Math.min(3, (g.shake || 0) + 1.6);
       return 0;
+    }
+    // 传说：后跃（受击时概率跃开脱离包围）
+    if (hasUnique(g, 'backstep') && g.time > (g._bsCd || 0) && g.rng() < 0.4) {
+      const nb = nearestEnemy(g);
+      if (nb) {
+        g._bsCd = g.time + 2.5;
+        const a = Math.atan2(p.y - nb.y, p.x - nb.x);
+        const ox = p.x, oy = p.y;
+        p.x += Math.cos(a) * 46;
+        p.y += Math.sin(a) * 46;
+        pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#9adcff', life: 0.28, max: 0.28 });
+        pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#9adcff', life: 0.3, max: 0.3, r: 34 });
+        pushFx(g, { t: 'text', x: p.x, y: p.y - 40, txt: '后跃', color: '#9adcff', life: 0.6, max: 0.6 });
+      }
     }
     // 减伤
     if (r.dr > 0) dmg = Math.max(1, Math.round(dmg * (1 - r.dr)));

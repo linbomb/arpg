@@ -1510,14 +1510,21 @@
       const step = Math.max(sk.dist, Math.min(need, p.range * 1.6));
       p.x += Math.cos(p.face) * step;
       p.y += Math.sin(p.face) * step;
-      pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.24, max: 0.24 });
+      // 残影拖尾：沿冲刺路径留 3 道渐隐身影，强化速度感
+      for (let i = 1; i <= 3; i++) {
+        const t2 = i / 4;
+        pushFx(g, { t: 'afterimage', x: ox + (p.x - ox) * t2, y: oy + (p.y - oy) * t2, life: 0.16 + i * 0.03, max: 0.25 });
+      }
+      pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.22, max: 0.22 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#cfe8ff', life: 0.26, max: 0.26, r: 30 });
+      pushFx(g, { t: 'spark', x: p.x, y: p.y, ang: p.face, r: 2, color: '#cfe8ff', life: 0.16, max: 0.16 });
     } else if (sk.id === 'flurry') {
-      // 短剑·连斩：对主目标追加一击，左右各补一道刀光
+      // 短剑·连斩：一撩一扫交叉成 X 形，两段错落更有节奏
       if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
       const dd = dist(near, p);
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.45, dist: dd, life: 0.14, max: 0.14 });
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 0.45, dist: dd, life: 0.14, max: 0.14 });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 0.62, dist: dd, variant: 1, life: 0.15, max: 0.15 });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.62, dist: dd * 0.94, variant: 2, life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face, r: 2.5, color: '#eaf6ff', life: 0.18, max: 0.18 });
     } else if (sk.id === 'blink') {
       // 短剑·后跃：向远离目标方向闪身，脱离包围
       const a = Math.atan2(near.y - p.y, near.x - p.x);
@@ -1573,8 +1580,19 @@
         if (dist(e, p) > sk.radius + e.r) continue;
         for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
       }
-      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#b8ffcf', life: 0.34, max: 0.34, r: sk.radius });
-      for (let i = 0; i < 4; i++) pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.57, dist: sk.radius * 0.8, life: 0.18, max: 0.18 });
+      // 旋转气流（螺旋旋臂）+ 双层冲击环，突出「旋斩」感
+      pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: sk.radius, life: 0.38, max: 0.38 });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#b8ffcf', life: 0.32, max: 0.32, r: sk.radius });
+      pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e6fffa', life: 0.5, max: 0.5, r: sk.radius * 1.12 });
+      // 四道错落刀光：角度偏移 + 半径交替 + 形态轮换
+      for (let i = 0; i < 4; i++) {
+        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.571 + 0.32, dist: sk.radius * (0.72 + (i % 2) * 0.14), variant: i % 3, big: true, life: 0.17 + i * 0.025, max: 0.17 + i * 0.025 });
+      }
+      // 外圈飞散火花
+      for (let i = 0; i < 6; i++) {
+        const aa = p.face + i * 1.047;
+        pushFx(g, { t: 'spark', x: p.x + Math.cos(aa) * sk.radius * 0.82, y: p.y + Math.sin(aa) * sk.radius * 0.82, ang: aa, r: 1.8, color: '#b8ffcf', life: 0.2, max: 0.2 });
+      }
     } else if (sk.id === 'pierce') {
       // 长枪·贯穿：沿朝向一条直线
       const fx = Math.cos(p.face), fy = Math.sin(p.face);

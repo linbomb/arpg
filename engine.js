@@ -114,28 +114,30 @@
     twin0: { dur: 0.17, keys: [
       { ang:  0.30, rot:  0.05, lunge: -2, sx: 0.98, sy: 1.03 },
       { ang: -0.28, rot: -0.06, lunge: 13, sx: 1.05, sy: 0.97 },
-      { ang: -0.10, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+      { ang: -0.72, rot: -0.04, lunge:  2, sx: 1.00, sy: 1.00 } ] },   // 收在左侧
     twin1: { dur: 0.17, keys: [
-      { ang: -0.10, rot: -0.04, lunge: -2, sx: 0.98, sy: 1.03 },
+      { ang: -0.55, rot: -0.04, lunge: -2, sx: 0.98, sy: 1.03 },
       { ang:  0.42, rot:  0.06, lunge: 13, sx: 1.05, sy: 0.97 },
-      { ang:  0.25, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
+      { ang:  0.62, rot:  0.03, lunge:  2, sx: 1.00, sy: 1.00 } ] },   // 收在右侧
     twin2: { dur: 0.24, keys: [
-      { ang:  0.25, rot:  0.05, lunge:  0, sx: 1.02, sy: 0.98 },
+      { ang:  0.45, rot:  0.05, lunge:  0, sx: 1.02, sy: 0.98 },
       { ang: -1.35, rot: -0.18, lunge:  9, sx: 0.96, sy: 1.06 },
-      { ang: -0.55, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang:  0.05, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收在中路
+
     // 重武器三连：劈 → 横抡 → 回旋砸
     heavy0: { dur: 0.30, keys: [
       { ang:  1.88, rot:  0.24, lunge: -4, sx: 0.96, sy: 1.09 },
       { ang: -0.42, rot: -0.18, lunge: 13, sx: 1.07, sy: 0.90 },
-      { ang: -0.30, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang: -0.85, rot: -0.06, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收在左下
     heavy1: { dur: 0.30, keys: [
-      { ang: -0.55, rot: -0.10, lunge: -2, sx: 0.99, sy: 1.02 },
+      { ang: -0.60, rot: -0.10, lunge: -2, sx: 0.99, sy: 1.02 },
       { ang:  1.62, rot:  0.20, lunge: 10, sx: 1.05, sy: 0.94 },
-      { ang:  1.00, rot:  0.04, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang:  1.10, rot:  0.06, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收在右上
     heavy2: { dur: 0.32, keys: [
       { ang:  1.05, rot:  0.10, lunge: -2, sx: 0.97, sy: 1.04 },
       { ang: -1.55, rot: -0.24, lunge: 12, sx: 1.08, sy: 0.90 },
-      { ang: -0.50, rot: -0.04, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang:  0.20, rot: -0.04, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收在中路
+
     // 突进/冲锋：压低重心前冲，武器前指
     thrustRun: { dur: 0.30, keys: [
       { ang:  0.62, rot: -0.22, lunge: -3, sx: 0.93, sy: 1.08 },
@@ -248,23 +250,18 @@
     return samplePose(p.anim);
   }
   // 每帧推进动作
-  // 播完先「保持收招姿态」HOLD_TIME 秒：普攻间隔短于它，连击就能一气呵成；
-  // 真正停手后才会缓慢回正到待机。
-  const HOLD_TIME = 0.62;
+  // 播完进入「待战状态」guard：武器就停在这次收招的位置（左挥完停左边、右挥完停右边），
+  // 不再自动回正；下一击从该架势直接起手。
   function tickAnim(p, dt) {
     if (!p.anim) return;
     p.anim.t += dt;
     if (p.anim.t < p.anim.dur) return;
-    if (p.anim.type === 'hold') {
-      p.anim = { type: 'idle', t: 0, dur: 0.24, from: samplePose(p.anim), keys: [Object.assign({}, POSE_IDLE)] };
-      return;
-    }
-    if (p.anim.type === 'idle') return;
+    if (p.anim.type === 'guard' || p.anim.type === 'idle') return;   // 保持，不回正
     const cur = samplePose(p.anim);
     // 整圈旋转后 2π ≡ 0：归一化，避免下一动作为了对齐数值而反向转一圈
     const TAU = Math.PI * 2;
     cur.rot = ((cur.rot + Math.PI) % TAU + TAU) % TAU - Math.PI;
-    p.anim = { type: 'hold', t: 0, dur: HOLD_TIME, from: cur, keys: [cur] };
+    p.anim = { type: 'guard', t: 0, dur: 1e9, from: cur, keys: [cur] };
   }
 
   /* ---- 武器专属辅助：只对特定武器生效，把弱流派拉起来 ---- */

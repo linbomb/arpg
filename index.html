@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101330"></script>
+<script src="engine.js?v=202612101400"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1254,6 +1254,12 @@ function draw(){
   const ap = Math.min(1, p.atkAnim / 0.13);
   const pose = (E.poseOf ? E.poseOf(p) : null) || { ang: -0.45, rot: 0, lunge: 0, sx: 1, sy: 1 };
   const mo = (g.up.whirl || g.up.sweep) ? playerMotion(ap) : pose;   // 升级形态仍走旧逻辑
+  // 待战状态：保持收招架势，只做极轻微的呼吸起伏（不回到默认持武器姿势）
+  if (!p.anim || p.anim.type === 'guard' || p.anim.type === 'idle') {
+    const br = Math.sin(g.time * 2.3) * 0.018;
+    mo.sy += br; mo.sx -= br * 0.6;
+    mo.rot += Math.sin(g.time * 1.7) * 0.012;
+  }
   ctx.save();
   ctx.rotate(p.face + mo.rot);
   ctx.translate(mo.lunge, 0);

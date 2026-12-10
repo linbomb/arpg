@@ -1461,6 +1461,7 @@
       pushFx(g, { t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(Math.round(dmg)),
         color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
     }
+    if (g._dmgN != null) g._dmgN++;   // 技能命中统计（测试用，正式流程不设此字段）
     if (e.hp <= 0) killEnemy(g, e);
     return dmg;
   }
@@ -1490,6 +1491,13 @@
         for (const e3 of g.enemies) if (e3 && e3.hp > 0 && dist(e3, p) <= p.range * 2.5) crowd++;
         if (crowd > 3) continue;
       }
+      // 自身范围技（剑舞/千刃/旋风斩/飞刀风暴）：周围没怪就别浪费 CD
+      if (s.self) {
+        let cntS = 0;
+        const rr = (s.radius || 60);
+        for (const e4 of g.enemies) { if (e4 && e4.hp > 0 && dist(e4, p) <= rr + e4.r) { cntS++; if (cntS >= 2) break; } }
+        if (cntS < 1) continue;
+      }
       // 后跃只在被围住时才用，否则单怪时会自己跳开又冲回来
       if (s.id === 'blink') {
         let around = 0;
@@ -1502,6 +1510,11 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    if (g.skillStats) {
+      const _st = g.skillStats[sk.id] || (g.skillStats[sk.id] = { name: sk.name, cast: 0, hits: 0, zero: 0 });
+      _st.cast++;
+      g._dmgN = 0;
+    }
     p.skLock = g.time + (sk.lock || 0.5);   // 全局施法后摇
     // 技能效果距离：至少够到当前目标，再叠加各自的射程倍率
     // 技能范围：至少够到当前目标，但最多不超过射程 2 倍（防止击退把 near 推远后范围无限膨胀）
@@ -1549,7 +1562,7 @@
     } else if (sk.id === 'quake') {
       // 战斧·震地：主目标周围一圈溅射并击退
       for (const e of g.enemies.slice()) {
-        if (!e || e.hp <= 0 || e === near) continue;
+        if (!e || e.hp <= 0) continue;   // 主目标同样吃伤害
         if (dist(e, near) > sk.radius + e.r) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: false });
         const dd = Math.max(1, dist(e, near));
@@ -1560,7 +1573,7 @@
     } else if (sk.id === 'whirlwind') {
       // 战斧·旋风斩：以自身为圆心 360° 全打
       for (const e of g.enemies.slice()) {
-        if (!e || e.hp <= 0 || e === near) continue;
+        if (!e || e.hp <= 0) continue;   // 主目标同样吃伤害
         if (dist(e, p) > p.range + e.r) continue;
         dealDamage(g, e, dmg * sk.mult, { crit: isCrit });
         const dd = Math.max(1, dist(e, p));
@@ -1588,9 +1601,10 @@
       pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
     } else if (sk.id === 'storm') {
       // 匕首·千刃：周围一圈多段伤害
+      const _rad = Math.max(sk.radius, p.range * 1.05);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0) continue;
-        if (dist(e, p) > sk.radius + e.r) continue;
+        if (dist(e, p) > _rad + e.r) continue;
         for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
       }
       // 旋转气流（螺旋旋臂）+ 双层冲击环，突出「旋斩」感
@@ -1610,7 +1624,7 @@
       // 长枪·贯穿：沿朝向一条直线
       const fx = Math.cos(p.face), fy = Math.sin(p.face);
       for (const e of g.enemies.slice()) {
-        if (!e || e.hp <= 0 || e === near) continue;
+        if (!e || e.hp <= 0) continue;   // 主目标也要吃贯穿伤害（之前被 skip，导致单怪时 0 命中）
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
         if (proj < 0 || proj > sR) continue;
@@ -1624,7 +1638,7 @@
       const need = dist(near, p) - p.range * 0.6;
       const step = Math.max(sk.dist, Math.min(need, p.range * 1.5));
       for (const e of g.enemies.slice()) {
-        if (!e || e.hp <= 0 || e === near) continue;
+        if (!e || e.hp <= 0) continue;   // 主目标同样吃伤害
         const rx = e.x - p.x, ry = e.y - p.y;
         const proj = rx * fx + ry * fy;
         if (proj < 0 || proj > step) continue;
@@ -1639,7 +1653,7 @@
       for (const dir of [1, -1]) {
         const fx = Math.cos(p.face) * dir, fy = Math.sin(p.face) * dir;
         for (const e of g.enemies.slice()) {
-          if (!e || e.hp <= 0 || e === near) continue;
+          if (!e || e.hp <= 0) continue;   // 主目标同样吃伤害
           const rx = e.x - p.x, ry = e.y - p.y;
           const proj = rx * fx + ry * fy;
           if (proj < 0 || proj > sR) continue;
@@ -1785,13 +1799,19 @@
       pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
     } else if (sk.id === 'bladeStorm') {
       // 飞刀·飞刀风暴：环身多段
+      const _rad = Math.max(sk.radius, p.range * 1.05);
       for (const e of g.enemies.slice()) {
         if (!e || e.hp <= 0) continue;
-        if (dist(e, p) > sk.radius + e.r) continue;
+        if (dist(e, p) > _rad + e.r) continue;
         for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
       }
       for (let i = 0; i < 8; i++) pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: i * 0.785, dist: sk.radius * 0.9, life: 0.26, max: 0.26 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#a8ffd0', life: 0.34, max: 0.34, r: sk.radius });
+    }
+    if (g.skillStats && g._dmgN != null) {
+      const _st = g.skillStats[sk.id];
+      if (_st) { _st.hits += g._dmgN; if (g._dmgN === 0) _st.zero++; }
+      g._dmgN = null;
     }
   }
 

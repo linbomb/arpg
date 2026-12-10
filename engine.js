@@ -1238,10 +1238,23 @@
     g.paused = false;
   }
 
+  // 奖励改为「累计」：先记账，不打断战斗，玩家自己点按钮领
   function openChoices(g, mode) {
-    g.choices = makeChoices(g, mode);
+    g.pendingChoices = (g.pendingChoices || 0) + 1;
+    if (mode) g.pendMode = mode;
+    addLog(g, `奖励 ×${g.pendingChoices} 待领取`);
+  }
+
+  // 玩家点按钮 → 真正展开一次三选一
+  function openPending(g) {
+    if (!g || g.choosing) return false;
+    if (!(g.pendingChoices > 0)) return false;
+    g.pendingChoices--;
+    g.choiceSeq = (g.choiceSeq || 0) + 1;
+    g.choices = makeChoices(g, g.pendMode);
     g.choosing = true;
     g.paused = true;
+    return true;
   }
 
   // 收集装备的机制修饰符（不再有数值属性）
@@ -2252,7 +2265,7 @@
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
       enemies: [], drops: [], mines: [], summons: [], fx: [], eproj: [],
       spawnTimer: 0.4, tickTimer: 0,
-      paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false,
+      paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false, pendingChoices: 0, pendMode: null,
       choices: null, choosing: false,
       over: false, win: false, _greedStacks: 0, nextRoute: null, routeMod: null, choiceBonus: 0, mut: new Set(),
       bonds: [], mechCounts: {}, mechLv: {}, log: [],   // mechLv：机制层级（1~5），特效独立成长，不再附在装备上
@@ -3321,7 +3334,7 @@
     mulberry32, clamp,
     newGame, step, recalc, choosePerk, PERKS, PERK_BY_ID, playAction, poseOf, ACTIONS, POSE_IDLE, atkAction, makeItem, itemTotals, itemScore, mechCounts, activeBonds, mainMech, hasUnique,
     applyUpgrade, nextStage, stayStage, equip, buildTier, bestTier, weaponKind, WEAPON_KIND,
-    makeChoices, chooseItem, skipChoice, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
+    makeChoices, chooseItem, skipChoice, openChoices, openPending, UPG_TYPES, previewEquip, MUTATIONS, FX_SKILL, MECH_CLASS, MECH_CONFLICT, CLASS_NAME, mechConflictPenalty,
     SLOTS
   };
 });

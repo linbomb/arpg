@@ -318,6 +318,8 @@ function runOne(seed, mode) {
   let tick = 0;
   while (!g.over && tick < 400000) {
     if (g.choosing) { chooseByStrategy(g, mode); continue; }
+    // 奖励现在是累计制：模拟里立刻领取，保证与之前行为一致
+    if ((g.pendingChoices || 0) > 0 && E.openPending(g)) { chooseByStrategy(g, mode); continue; }
     // 简单移动 AI：靠近目标 / 躲自爆虫（真人会做的两件事）
     {
       const p = g.player;

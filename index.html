@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101252"></script>
+<script src="engine.js?v=202612101540"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -568,44 +568,54 @@ function drawWeaponBody(w, p, ghost){
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 
-// 手臂：从身体边缘伸到武器握持点（能量质感的蓝色肢体，跟武器一起动）
+// 手臂：肩 → 肘（弯）→ 手。用亮白蓝（与球体区分）+ 深描边，小尺寸下也能看出是手
 function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
   const R = p.r;
   const baseAng = Math.atan2(gripY, gripX);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  // 先描一圈深色轮廓，保证在亮特效/亮背景上手臂仍然清晰
-  const seg = (ax, ay, bx2, by2, col, wid) => {
-    ctx.strokeStyle = col; ctx.lineWidth = wid;
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, by2); ctx.stroke();
+
+  const arm = (shAng, hx, hy, w, c1, c2) => {
+    const sx = Math.cos(shAng) * R * 0.78, sy = Math.sin(shAng) * R * 0.78;
+    const dx = hx - sx, dy = hy - sy, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const bend = Math.min(len * 0.26, R * 0.62);
+    const ex = (sx + hx) / 2 + nx * bend, ey = (sy + hy) / 2 + ny * bend;
+    ctx.strokeStyle = 'rgba(4,10,20,.95)'; ctx.lineWidth = w + R * 0.16;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
+    const g1 = ctx.createLinearGradient(sx, sy, hx, hy);
+    g1.addColorStop(0, c1); g1.addColorStop(1, c2);
+    ctx.strokeStyle = g1; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
   };
+
+  // 拳头：明显的握拳（手掌 + 四指 + 拇指），比手臂更亮一档
+  const fist = (hx, hy, r) => {
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(4,10,20,.95)';
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.40, r * 1.16, 0, 0, 6.283); ctx.fill();
+    const fg = ctx.createRadialGradient(-r * 0.35, -r * 0.35, 0, 0, 0, r * 1.3);
+    fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.55, '#d2ebff'); fg.addColorStop(1, '#78b6e8');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.22, r * 1.00, 0, 0, 6.283); ctx.fill();
+    // 指节（沿武器方向的四个凸起，有缝）
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(60,110,160,.55)'; ctx.lineWidth = Math.max(0.7, r * 0.09);
+    for (let i = -1.5; i <= 1.5; i++) {
+      ctx.beginPath(); ctx.arc(r * 0.66, i * r * 0.46, r * 0.32, 0, 6.283); ctx.fill(); ctx.stroke();
+    }
+    // 拇指
+    ctx.beginPath(); ctx.arc(-r * 0.34, r * 0.82, r * 0.38, 0, 6.283); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+
   if (twoHanded) {
-    const bx = gripX - Math.cos(ang) * R * 0.70;
-    const by = gripY - Math.sin(ang) * R * 0.70;
-    const s2x = Math.cos(baseAng + 0.70) * R * 0.55;
-    const s2y = Math.sin(baseAng + 0.70) * R * 0.55;
-    seg(s2x, s2y, bx, by, 'rgba(8,16,28,.9)', R * 0.44);
-    seg(s2x, s2y, bx, by, '#4a90d4', R * 0.30);
-    ctx.fillStyle = 'rgba(8,16,28,.9)';
-    ctx.beginPath(); ctx.arc(bx, by, R * 0.205, 0, 6.283); ctx.fill();
-    ctx.fillStyle = '#5fa8e6';
-    ctx.beginPath(); ctx.arc(bx, by, R * 0.155, 0, 6.283); ctx.fill();
+    const bx = gripX - Math.cos(ang) * R * 0.76;
+    const by = gripY - Math.sin(ang) * R * 0.76;
+    arm(baseAng + 0.95, bx, by, R * 0.30, '#a8d4f6', '#6ba6da');
+    fist(bx, by, R * 0.175);
   }
-  // 前手：握在武器主握持点
-  const s1x = Math.cos(baseAng - 0.30) * R * 0.55;
-  const s1y = Math.sin(baseAng - 0.30) * R * 0.55;
-  seg(s1x, s1y, gripX, gripY, 'rgba(8,16,28,.9)', R * 0.46);
-  seg(s1x, s1y, gripX, gripY, '#7cc0f5', R * 0.32);
-  ctx.shadowColor = '#3a86d8'; ctx.shadowBlur = 6;
-  ctx.fillStyle = 'rgba(8,16,28,.9)';
-  ctx.beginPath(); ctx.arc(gripX, gripY, R * 0.235, 0, 6.283); ctx.fill();
-  ctx.shadowBlur = 0;
-  // 拳头：内亮外暗的小球
-  const fg = ctx.createRadialGradient(gripX, gripY, 0, gripX, gripY, R * 0.19);
-  fg.addColorStop(0, '#cfe9ff');
-  fg.addColorStop(0.55, '#7fc4ff');
-  fg.addColorStop(1, '#3d80c4');
-  ctx.fillStyle = fg;
-  ctx.beginPath(); ctx.arc(gripX, gripY, R * 0.19, 0, 6.283); ctx.fill();
+  arm(baseAng - 0.48, gripX, gripY, R * 0.34, '#e2f2ff', '#8cc4ee');
+  fist(gripX, gripY, R * 0.205);
 }
 
 function drawHeldWeapon(p, ap, pose){

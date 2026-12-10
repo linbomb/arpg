@@ -1706,10 +1706,8 @@
       if (big) {
         g.hitstop = Math.max(g.hitstop || 0, 0.075);
         g.flash = Math.max(g.flash || 0, 0.6);
-        buzz(58);
       } else if (mid) {
         g.hitstop = Math.max(g.hitstop || 0, 0.032);
-        buzz(22);
       }
     }
     if (g.skillStats) {
@@ -2016,11 +2014,6 @@
       if (_st) { _st.hits += g._dmgN; if (g._dmgN === 0) _st.zero++; }
       g._dmgN = null;
     }
-  }
-
-  /* 手机振动：不支持的平台静默忽略 */
-  function buzz(ms) {
-    try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(ms); } catch (err) {}
   }
 
   function killEnemy(g, e) {

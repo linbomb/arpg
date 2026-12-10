@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101020"></script>
+<script src="engine.js?v=202612101032"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -1334,6 +1334,7 @@ function draw(){
       ctx.drawImage(sp.cv, f.x - dw*0.5, yy - dh*0.56, dw, dh);
       ctx.globalAlpha = 1;
     } else if(f.t === 'spark'){
+      if (!isFinite(f.x) || !isFinite(f.y)) { if (typeof console!=='undefined') console.warn('SPARK_NAN', f.x, f.y, f.color, f.ang); continue; }
       const p2 = g.player;
       const ang = (f.ang !== undefined) ? f.ang : Math.atan2(f.y - p2.y, f.x - p2.x);
       ctx.globalCompositeOperation = 'lighter';

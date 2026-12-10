@@ -1971,6 +1971,8 @@
   // 无头模拟时可关闭特效（不影响随机序列与数值）
   function pushFx(g, o) {
     if (g && g.noFx) return;
+    // 防御：坐标不是有限数的特效一律丢弃，避免渲染层 createLinearGradient 抛错导致主循环中断（卡死）
+    if (o && ((o.x !== undefined && !isFinite(o.x)) || (o.y !== undefined && !isFinite(o.y)))) { try { console.warn('DROP_NAN_FX', o.t, o.color); } catch (e) {} return; }
     if (o.t === 'bolt' && !o.ps) {
       const w = g.gear && g.gear.weapon;
       if (w && PROJ_STYLE[w.img]) o.ps = PROJ_STYLE[w.img];

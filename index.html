@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101250"></script>
+<script src="engine.js?v=202612101510"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -568,12 +568,52 @@ function drawWeaponBody(w, p, ghost){
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 
+// 手臂：从身体边缘伸到武器握持点（能量质感的蓝色肢体，跟武器一起动）
+function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
+  const R = p.r;
+  const baseAng = Math.atan2(gripY, gripX);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // 先描一圈深色轮廓，保证在亮特效/亮背景上手臂仍然清晰
+  const seg = (ax, ay, bx2, by2, col, wid) => {
+    ctx.strokeStyle = col; ctx.lineWidth = wid;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, by2); ctx.stroke();
+  };
+  if (twoHanded) {
+    const bx = gripX - Math.cos(ang) * R * 0.70;
+    const by = gripY - Math.sin(ang) * R * 0.70;
+    const s2x = Math.cos(baseAng + 0.70) * R * 0.55;
+    const s2y = Math.sin(baseAng + 0.70) * R * 0.55;
+    seg(s2x, s2y, bx, by, 'rgba(8,16,28,.9)', R * 0.44);
+    seg(s2x, s2y, bx, by, '#4a90d4', R * 0.30);
+    ctx.fillStyle = 'rgba(8,16,28,.9)';
+    ctx.beginPath(); ctx.arc(bx, by, R * 0.205, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#5fa8e6';
+    ctx.beginPath(); ctx.arc(bx, by, R * 0.155, 0, 6.283); ctx.fill();
+  }
+  // 前手：握在武器主握持点
+  const s1x = Math.cos(baseAng - 0.30) * R * 0.55;
+  const s1y = Math.sin(baseAng - 0.30) * R * 0.55;
+  seg(s1x, s1y, gripX, gripY, 'rgba(8,16,28,.9)', R * 0.46);
+  seg(s1x, s1y, gripX, gripY, '#7cc0f5', R * 0.32);
+  ctx.shadowColor = '#3a86d8'; ctx.shadowBlur = 6;
+  ctx.fillStyle = 'rgba(8,16,28,.9)';
+  ctx.beginPath(); ctx.arc(gripX, gripY, R * 0.235, 0, 6.283); ctx.fill();
+  ctx.shadowBlur = 0;
+  // 拳头：内亮外暗的小球
+  const fg = ctx.createRadialGradient(gripX, gripY, 0, gripX, gripY, R * 0.19);
+  fg.addColorStop(0, '#cfe9ff');
+  fg.addColorStop(0.55, '#7fc4ff');
+  fg.addColorStop(1, '#3d80c4');
+  ctx.fillStyle = fg;
+  ctx.beginPath(); ctx.arc(gripX, gripY, R * 0.19, 0, 6.283); ctx.fill();
+}
+
 function drawHeldWeapon(p, ap, pose){
   const w = weaponFx();
   const it = g && g.gear && g.gear.weapon;
   const img = weaponImg(it && it.img);
   const anim = p.anim;
-  const attacking = !!(anim && anim.type !== 'idle' && anim.t < anim.dur);
+  const attacking = !!(anim && anim.type !== 'idle' && anim.type !== 'guard' && anim.t < anim.dur);
   const sw = attacking ? Math.pow(1 - ap, 0.62) : 1;   // 前段快、后段收：打击更有力
 
   const base = -0.45;
@@ -590,6 +630,19 @@ function drawHeldWeapon(p, ap, pose){
   else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
 
   const gx = p.r * 0.80, gy = p.r * 0.22;
+  const _twoHand = (typeof weaponKind === 'function' ? weaponKind(g) : 'melee') === 'melee';
+
+  // 手臂（压在武器下面）：跟着武器角度一起动
+  if (img) {
+    const S0 = p.r * 2.75, ox0 = -S0 * 0.42, oy0 = -S0 * 0.58;
+    const ca0 = Math.cos(ang), sa0 = Math.sin(ang);
+    const hx0 = ox0 + S0 * 0.50, hy0 = oy0 + S0 * 0.56;
+    drawArmsToGrip(p, gx + hx0 * ca0 - hy0 * sa0, gy + hx0 * sa0 + hy0 * ca0, ang, _twoHand);
+  } else {
+    const L0 = p.r * 1.5;
+    drawArmsToGrip(p, Math.cos(ang) * L0 + gx * 0.4, Math.sin(ang) * L0 + gy * 0.4, ang, _twoHand);
+  }
+
   ctx.save();
   ctx.translate(gx, gy);
 

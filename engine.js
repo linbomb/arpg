@@ -1698,6 +1698,7 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    g._curSkill = sk.name;
     // 手感：技能按 CD 分档给屏幕震动 + 顿帧 + 手机振动
     if (!g.noFx) {
       const big = sk.cd >= 9, mid = sk.cd >= 5 && sk.cd < 9;
@@ -2025,6 +2026,7 @@
   function killEnemy(g, e) {
     if (e.dead) return;
     e.dead = true;
+    if (g._killBy) { const _k = g._curSkill || '其他'; g._killBy[_k] = (g._killBy[_k]||0) + 1; }
     g.kills++; g.killsTotal++;
     // 碎裂粒子
     for (let i = 0; i < 8; i++) {
@@ -2777,6 +2779,7 @@
           pushFx(g, { t: 'line', x: p.x, y: p.y, x2: far.x, y2: far.y, color: '#8ab4ff', life: 0.15, max: 0.15 });
         }
       }
+      g._curSkill = '普攻';
       for (const h of targets) { if (h.e && h.e.hp > 0) dealDamage(g, h.e, dmg * h.mult, { crit: isCrit }); }
       // 传说·龙息：扇形火焰
       if (hasUnique(g, 'dragonbreath') && g.rng() < 0.22) {

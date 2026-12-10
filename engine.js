@@ -1633,8 +1633,8 @@
       e.ky = (e.ky || 0) + dy / dl * kb;
     }
     // 屏幕震动
-    if (crit) g.shake = Math.min(2.6, (g.shake || 0) + 1.1);
-    else if (dmg > p.atk * 2) g.shake = Math.min(2.6, (g.shake || 0) + 0.35);
+    if (crit) g.shake = Math.min(9, (g.shake || 0) + 2.6);
+    else if (dmg > p.atk * 2) g.shake = Math.min(9, (g.shake || 0) + 1.1);
     // 血花粒子
     const nSp = crit ? 5 : 3;
     for (let i = 0; i < nSp; i++) {
@@ -1696,6 +1696,19 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    // 手感：技能按 CD 分档给屏幕震动 + 顿帧 + 手机振动
+    if (!g.noFx) {
+      const big = sk.cd >= 9, mid = sk.cd >= 5 && sk.cd < 9;
+      g.shake = Math.min(14, (g.shake || 0) + (big ? 9 : mid ? 3.6 : 1.4));
+      if (big) {
+        g.hitstop = Math.max(g.hitstop || 0, 0.075);
+        g.flash = Math.max(g.flash || 0, 0.6);
+        buzz(58);
+      } else if (mid) {
+        g.hitstop = Math.max(g.hitstop || 0, 0.032);
+        buzz(22);
+      }
+    }
     if (g.skillStats) {
       const _st = g.skillStats[sk.id] || (g.skillStats[sk.id] = { name: sk.name, cast: 0, hits: 0, zero: 0 });
       _st.cast++;
@@ -2002,6 +2015,11 @@
     }
   }
 
+  /* 手机振动：不支持的平台静默忽略 */
+  function buzz(ms) {
+    try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(ms); } catch (err) {}
+  }
+
   function killEnemy(g, e) {
     if (e.dead) return;
     e.dead = true;
@@ -2232,7 +2250,7 @@
         face: -Math.PI / 2, x: 0, y: 0, hp: 100, maxHp: 100, atk: 6, crit: 5, critdmg: 150, speed: 118,
         atkInterval: 0.62, atkCd: 0, range: 78, r: 14, flash: 0, atkAnim: 0 },
       res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0 },
-      syn: new Set(), awake: null, shake: 0, stageTime: 0, enrage: 0,
+      syn: new Set(), awake: null, shake: 0, hitstop: 0, flash: 0, stageTime: 0, enrage: 0,
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
       enemies: [], drops: [], mines: [], summons: [], fx: [], eproj: [],
       spawnTimer: 0.4, tickTimer: 0,
@@ -2382,6 +2400,11 @@
   function step(g, dt) {
     if (g.over || g.paused) return;
     const p = g.player;
+    // 顿帧：大招命中瞬间把时间放慢，打击感来源（模拟模式跳过，保证数值不变）
+    if (g.hitstop > 0 && !g.noFx) {
+      g.hitstop -= dt;
+      dt *= 0.16;
+    }
     g.time += dt;
 
     /* --- 刷怪 --- */
@@ -2468,6 +2491,20 @@
         p.x += Math.cos(g.time * 0.7) * p.speed * 0.5 * dt;
         p.y += Math.sin(g.time * 0.9) * p.speed * 0.5 * dt;
       }
+    }
+
+    /* --- 移动状态：走位时渲染层把姿态混合到「行走持武器」，站定则保持攻击收招架势 --- */
+    {
+      const mvDx = p.x - (p._px === undefined ? p.x : p._px);
+      const mvDy = p.y - (p._py === undefined ? p.y : p._py);
+      p._px = p.x; p._py = p.y;
+      const mv2 = mvDx * mvDx + mvDy * mvDy;
+      // 阈值放宽到单帧 0.8px，避免攻击时的微小位移把状态抖成移动
+      p.moving = mv2 > 0.64;
+      const tgt = p.moving ? 1 : 0;
+      p.walkBlend = (p.walkBlend || 0) + (tgt - (p.walkBlend || 0)) * Math.min(1, dt * 9);
+      if (p.walkBlend < 0.004) p.walkBlend = 0;
+      if (p.walkBlend > 0.996) p.walkBlend = 1;
     }
 
     /* --- 传说：雷霆步（移动放电） --- */
@@ -3022,7 +3059,8 @@
     }
     if (g.fx.length > 260) g.fx.splice(0, g.fx.length - 260);
     // 震动衰减
-    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 42);
+    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * (14 + g.shake * 2.2));
+    if (g.flash > 0) g.flash = Math.max(0, g.flash - dt * 3.6);
 
     if (g.swiftT > 0) {
       g.swiftT -= dt;
@@ -3128,7 +3166,8 @@
       pushFx(g, { t: 'shieldBurst', x: p.x, y: p.y, life: 0.6, max: 0.6 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#ffd75c', life: 0.5, max: 0.5, r: 90 });
       pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: '守护!', color: '#ffd75c', life: 1.1, max: 1.1, crit: true });
-      g.shake = Math.min(3, (g.shake || 0) + 1.6);
+      g.shake = Math.min(11, (g.shake || 0) + 5);
+      if (!g.noFx) g.hitstop = Math.max(g.hitstop || 0, 0.05);
       return 0;
     }
     // 传说：后跃（受击时概率跃开脱离包围）

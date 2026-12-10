@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101400"></script>
+<script src="engine.js?v=202612101245"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -580,7 +580,13 @@ function drawHeldWeapon(p, ap, pose){
   let ang;
   if (g.up.whirl && attacking)      ang = -1.3 + sw * 6.0;
   else if (g.up.sweep && attacking) ang = base - 0.85 + sw * 2.0;
-  else if (pose)                    ang = pose.ang + (attacking ? 0 : Math.sin(g.time * 2.6) * 0.05);
+  else if (pose) {
+    // 站定保持收招架势（微呼吸）；走位则混合到行走持武器姿势（随步伐摆动）
+    const wb = p.walkBlend || 0;
+    const idleAng = pose.ang + Math.sin(g.time * 2.6) * 0.05;
+    const walkAng = -0.36 + Math.sin(g.time * 9.5) * 0.085;
+    ang = attacking ? pose.ang : idleAng * (1 - wb) + walkAng * wb;
+  }
   else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
 
   const gx = p.r * 0.80, gy = p.r * 0.22;
@@ -1255,10 +1261,21 @@ function draw(){
   const pose = (E.poseOf ? E.poseOf(p) : null) || { ang: -0.45, rot: 0, lunge: 0, sx: 1, sy: 1 };
   const mo = (g.up.whirl || g.up.sweep) ? playerMotion(ap) : pose;   // 升级形态仍走旧逻辑
   // 待战状态：保持收招架势，只做极轻微的呼吸起伏（不回到默认持武器姿势）
-  if (!p.anim || p.anim.type === 'guard' || p.anim.type === 'idle') {
-    const br = Math.sin(g.time * 2.3) * 0.018;
+  const _atk = !!(p.anim && p.anim.type !== 'guard' && p.anim.type !== 'idle' && p.anim.t < p.anim.dur);
+  const _wb = _atk ? 0 : (p.walkBlend || 0);
+  if (_wb > 0) {
+    // 走位：身体姿态向「行走」混合（挺直、正对前方），叠步伐起伏
+    mo.rot = mo.rot * (1 - _wb) + 0.03 * _wb;
+    mo.lunge = mo.lunge * (1 - _wb);
+    const st = Math.sin(g.time * 9.5);
+    mo.sy += st * 0.014 * _wb; mo.sx -= st * 0.008 * _wb;
+    mo.lunge += st * 1.3 * _wb;
+  }
+  if (_wb < 0.5 && (!p.anim || p.anim.type === 'guard' || p.anim.type === 'idle')) {
+    // 站定：保持收招架势，只有极轻呼吸
+    const br = Math.sin(g.time * 2.3) * 0.018 * (1 - _wb);
     mo.sy += br; mo.sx -= br * 0.6;
-    mo.rot += Math.sin(g.time * 1.7) * 0.012;
+    mo.rot += Math.sin(g.time * 1.7) * 0.012 * (1 - _wb);
   }
   ctx.save();
   ctx.rotate(p.face + mo.rot);
@@ -2059,6 +2076,14 @@ function draw(){
     ctx.fillStyle = 'rgba(255,255,255,.16)';
     ctx.fillText('怪物待机中，走近才会激活', W * 0.28, H - 184);
     ctx.restore();
+  }
+
+  // 大招闪屏（暖白，很淡，只做一瞬的冲击感）
+  if (g.flash > 0.01) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255,228,175,' + (g.flash * 0.16).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
   }
 }
 

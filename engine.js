@@ -752,9 +752,17 @@
     const pool = forceSlot ? BASES.filter(b => b.slot === forceSlot) : BASES;
     let base = pool[Math.floor(rng() * pool.length)];
 
-    // 武器槽：决定攻击形态
+    // 武器槽：攻击流派按武器种类固定（不再随机，避免近战武器随机成远程大射程）
     let weapon = null;
-    if (base.slot === 'weapon') weapon = WEAPON_IDS[Math.floor(rng() * WEAPON_IDS.length)];
+    if (base.slot === 'weapon') {
+      const k = WEAPON_KIND[base.img];
+      if (k === 'staff') weapon = 'meteor';
+      else if (k === 'bow') weapon = 'swordRain';
+      else if (k === 'gun') weapon = 'dagger';
+      else if (k === 'throw') weapon = 'lightning';
+      else if (base.fx === 'heavy') weapon = 'whirl';
+      else weapon = 'slash';
+    }
 
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
     const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0) - (ri >= 3 ? 2 : 0));   // 传说词条更少（用规则换底子）
@@ -1493,7 +1501,8 @@
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
     // 技能效果距离：至少够到当前目标，再叠加各自的射程倍率
-    const sR = Math.max(p.range * (sk.rmul || 1), near ? dist(near, p) + near.r + 6 : 0);
+    // 技能范围：至少够到当前目标，但最多不超过射程 2 倍（防止击退把 near 推远后范围无限膨胀）
+    const sR = Math.min(Math.max(p.range * (sk.rmul || 1), near ? dist(near, p) + near.r + 6 : 0), p.range * 2.0);
     // 传说：共鸣（释放技能叠层）
     if (hasUnique(g, 'resonance')) {
       g._resLayers = Math.min(5, (g._resLayers || 0) + 1);

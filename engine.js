@@ -414,45 +414,45 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   cd: 1.6, w: 3, dist: 18, rmul: 2.2, desc: '向前突进，穿过沿途敌人' },
-      { id: 'flurry', name: '连斩',   cd: 2.8, w: 2, mult: 1.1, rmul: 0.9, desc: '连续两段快斩，每段 110% 伤害' },
-      { id: 'blink',  name: '后跃',   cd: 5.5, w: 1, dist: 30, rmul: 1.0, desc: '向后跃开，脱离包围' }
+      { id: 'dash',   name: '突进',   tier: '小', cd: 3.0,  w: 3, dist: 18, rmul: 2.2, desc: '短CD机动：向前突进，穿过沿途敌人' },
+      { id: 'flurry', name: '连斩',   tier: '中', cd: 6.0,  w: 2, mult: 2.4, rmul: 0.9, desc: '中CD爆发：连续快斩，240% 伤害' },
+      { id: 'blink',  name: '后跃',   tier: '保', cd: 11.0, w: 1, dist: 40, rmul: 1.0, desc: '长CD保命：被围住时大幅后跃脱离' }
     ],
     '战斧': [
-      { id: 'quake',     name: '震地',   cd: 1.9, w: 3, radius: 32, mult: 0.42, knock: 9, rmul: 0.9, desc: '砸地，半径 32 内 42% 伤害并击退' },
-      { id: 'whirlwind', name: '旋风斩', cd: 3.8, w: 2, mult: 0.9, knock: 12, rmul: 1.0, self: 1, desc: '原地旋转一圈，范围伤害并击退' },
-      { id: 'cleave',    name: '重劈',   cd: 3.2, w: 2, mult: 1.9, rmul: 0.85, desc: '单体重劈，190% 伤害' }
+      { id: 'quake',     name: '震地',   tier: '小', cd: 3.0,  w: 3, radius: 34, mult: 0.5, knock: 9, rmul: 0.9, desc: '短CD：砸地，半径内 50% 伤害并击退' },
+      { id: 'cleave',    name: '重劈',   tier: '中', cd: 6.0,  w: 2, mult: 2.6, rmul: 0.85, desc: '中CD：单体重劈，260% 伤害' },
+      { id: 'whirlwind', name: '旋风斩', tier: '大', cd: 11.0, w: 1, mult: 1.5, knock: 16, rmul: 1.0, self: 1, desc: '大招：原地旋转清场，范围 150% 并强击退' }
     ],
     '匕首': [
-      { id: 'backstab', name: '背刺', cd: 2.2, w: 3, mult: 1.1, rmul: 0.85, desc: '贴身背刺 110%，收招极快' },
-      { id: 'poison',   name: '毒刃', cd: 4.0, w: 2, mult: 0.45, dur: 4, rmul: 0.85, desc: '命中后中毒 4 秒，持续掉血' },
-      { id: 'storm',    name: '千刃', cd: 5.5, w: 1, mult: 0.45, hits: 3, radius: 46, rmul: 1.0, self: 1, desc: '半径 46 内连斩 3 次，每次 45%' }
+      { id: 'backstab', name: '背刺', tier: '小', cd: 2.6,  w: 3, mult: 1.0, rmul: 0.85, desc: '短CD：贴身快刺 100%，收招极快' },
+      { id: 'poison',   name: '毒刃', tier: '中', cd: 6.0,  w: 2, mult: 0.5, dur: 5, rmul: 0.85, desc: '中CD：命中后中毒 5 秒持续掉血' },
+      { id: 'storm',    name: '千刃', tier: '大', cd: 11.0, w: 1, mult: 0.55, hits: 4, radius: 50, rmul: 1.0, self: 1, desc: '大招：半径 50 内连斩 4 次，每次 55%' }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   cd: 1.7, w: 3, len: 115, width: 26, mult: 0.65, rmul: 1.15, desc: '向前贯穿一条直线，命中整排' },
-      { id: 'charge', name: '突刺',   cd: 3.6, w: 2, dist: 40, width: 32, mult: 1.3, rmul: 2.0, desc: '向前冲锋，沿途 130% 伤害' },
-      { id: 'sweep2', name: '回马枪', cd: 4.7, w: 1, len: 105, width: 29, mult: 0.8, rmul: 1.0, desc: '回身横扫前后两道，80% 伤害' }
+      { id: 'pierce', name: '贯穿',   tier: '小', cd: 3.0,  w: 3, len: 115, width: 26, mult: 0.75, rmul: 1.15, desc: '短CD：向前贯穿整条直线' },
+      { id: 'charge', name: '突刺',   tier: '中', cd: 7.0,  w: 2, dist: 40, width: 32, mult: 1.7, rmul: 2.0, desc: '中CD冲锋：向前冲锋，沿途 170% 伤害' },
+      { id: 'sweep2', name: '回马枪', tier: '大', cd: 11.0, w: 1, len: 110, width: 30, mult: 1.3, rmul: 1.0, desc: '大招：前后各一道横扫，130% 伤害' }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
-      { id: 'pierceArrow', name: '贯穿箭', cd: 1.7, w: 3, len: 135, width: 20, mult: 0.7, rmul: 1.2, desc: '超远贯穿箭，命中整条直线' },
-      { id: 'tripleShot',  name: '三连射', cd: 3.0, w: 2, mult: 0.5, rmul: 0.95, desc: '一次射出 3 支扇形箭，每支 50%' },
-      { id: 'arrowRain',   name: '箭雨',   cd: 5.0, w: 1, radius: 46, hits: 4, mult: 0.45, rmul: 0.75, desc: '中距离区域降下箭雨，4 次 45%' }
+      { id: 'pierceArrow', name: '贯穿箭', tier: '小', cd: 3.0,  w: 3, len: 135, width: 20, mult: 0.8, rmul: 1.2, desc: '短CD：超远贯穿箭，命中整条直线' },
+      { id: 'tripleShot',  name: '三连射', tier: '中', cd: 6.0,  w: 2, mult: 0.7, rmul: 0.95, desc: '中CD：一次射出 3 支扇形箭，每支 70%' },
+      { id: 'arrowRain',   name: '箭雨',   tier: '大', cd: 11.0, w: 1, radius: 48, hits: 5, mult: 0.6, rmul: 0.75, desc: '大招：目标区域降下 5 波箭雨，每波 60%' }
     ],
     '火枪': [
-      { id: 'headshot', name: '爆头',   cd: 2.4, w: 3, mult: 2.1, rmul: 1.25, desc: '超远单发爆头，210% 伤害' },
-      { id: 'scatter',  name: '散弹',   cd: 3.6, w: 2, mult: 0.38, rmul: 0.7, desc: '近距离扇形散弹，多发命中' },
-      { id: 'apRound',  name: '穿甲弹', cd: 5.2, w: 1, len: 145, width: 17, mult: 1.5, rmul: 1.15, desc: '穿甲弹贯穿一条直线，150% 伤害' }
+      { id: 'scatter',  name: '散弹',   tier: '小', cd: 3.2,  w: 3, mult: 0.42, rmul: 0.7, desc: '短CD：近距离扇形散弹，多发命中' },
+      { id: 'headshot', name: '爆头',   tier: '中', cd: 6.5,  w: 2, mult: 2.6, rmul: 1.25, desc: '中CD爆发：单发爆头 260% + 强击退' },
+      { id: 'apRound',  name: '穿甲弹', tier: '大', cd: 11.0, w: 1, len: 145, width: 17, mult: 2.0, rmul: 1.15, desc: '大招：穿甲弹贯穿整条直线，200% 伤害' }
     ],
     '法杖': [
-      { id: 'fireball',   name: '火球',     cd: 1.8, w: 3, radius: 32, mult: 0.8, rmul: 0.85, desc: '中距离火球炸开，半径 32 内 80% 伤害' },
-      { id: 'frostNova',  name: '冰霜新星', cd: 4.0, w: 2, radius: 54, mult: 0.5, slow: 1.6, rmul: 0.7, self: 1, desc: '身周冰霜新星，半径 54 减速 1.6 秒' },
-      { id: 'arcaneBeam', name: '奥术洪流', cd: 5.4, w: 1, len: 125, width: 21, mult: 1.5, rmul: 1.2, desc: '远距离奥术光束贯穿，150% 伤害' }
+      { id: 'fireball',   name: '火球',     tier: '小', cd: 3.2,  w: 3, radius: 32, mult: 0.75, rmul: 0.85, desc: '短CD：中距离火球炸开，半径内 75%' },
+      { id: 'frostNova',  name: '冰霜新星', tier: '中', cd: 6.5,  w: 2, radius: 56, mult: 0.6, slow: 2.0, rmul: 0.7, self: 1, desc: '中CD控制：身周冰霜新星，减速 2 秒' },
+      { id: 'arcaneBeam', name: '奥术洪流', tier: '大', cd: 11.0, w: 1, len: 130, width: 22, mult: 2.2, rmul: 1.2, desc: '大招：远距离奥术光束贯穿，220% 伤害' }
     ],
     '飞刀': [
-      { id: 'fanBlades',  name: '刀扇',     cd: 2.0, w: 3, mult: 0.42, n: 5, rmul: 0.95, desc: '扇形甩出 5 把飞刀，每把 42%' },
-      { id: 'poisonDart', name: '毒镖',     cd: 3.4, w: 2, mult: 0.65, dur: 4, rmul: 1.15, desc: '远距离毒镖，命中后中毒 4 秒' },
-      { id: 'bladeStorm', name: '飞刀风暴', cd: 5.2, w: 1, radius: 58, hits: 4, mult: 0.4, rmul: 0.7, self: 1, desc: '身周飞刀风暴，半径 58 内 4 次 40%' }
+      { id: 'fanBlades',  name: '刀扇',     tier: '小', cd: 3.0,  w: 3, mult: 0.38, n: 5, rmul: 0.95, desc: '短CD：扇形甩出 5 把飞刀，每把 38%' },
+      { id: 'poisonDart', name: '毒镖',     tier: '中', cd: 6.0,  w: 2, mult: 0.7, dur: 5, rmul: 1.15, desc: '中CD：远距离毒镖，命中后中毒 5 秒' },
+      { id: 'bladeStorm', name: '飞刀风暴', tier: '大', cd: 11.0, w: 1, radius: 60, hits: 5, mult: 0.45, rmul: 0.7, self: 1, desc: '大招：身周飞刀风暴，半径 60 内 5 次 45%' }
     ]
   };
   // 25 种武器按 fx 复用四套基础技能组

@@ -69,12 +69,12 @@
   /* 机制池：tier 越高越稀有、越强 */
   /* ---- 武器流派：决定攻击形态（核心玩法）---- */
   const WEAPONS = {
-    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:58,  interval:0.58, mult:1.06, desc:'近身扇形连斩，快而稳' },
-    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:66,  interval:0.48, mult:1.02, desc:'360° 旋斩，贴脸清场' },
-    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:168, interval:1.28, mult:4.60, desc:'天降陨石，大范围重击' },
-    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:158, interval:0.96, mult:1.05, desc:'万剑落下，多段覆盖' },
-    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:182, interval:0.70, mult:0.94, desc:'直线飞刀，穿透成排' },
-    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:162, interval:0.60, mult:2.70, desc:'链式闪电，跳 3 目标' }
+    slash:     { id:'slash',     name:'斩击', icon:'🗡', range:60,  interval:0.55, mult:1.15, desc:'近身扇形连斩，快而稳' },
+    whirl:     { id:'whirl',     name:'旋风', icon:'🌀', range:66,  interval:0.70, mult:0.90, desc:'360° 旋斩，贴脸清场' },
+    meteor:    { id:'meteor',    name:'陨石', icon:'☄', range:150, interval:1.35, mult:2.20, desc:'天降陨石，大范围重击' },
+    swordRain: { id:'swordRain', name:'剑雨', icon:'⚔', range:150, interval:1.05, mult:1.30, desc:'万剑落下，多段覆盖' },
+    dagger:    { id:'dagger',    name:'飞刀', icon:'🔪', range:175, interval:0.66, mult:1.60, desc:'直线飞刀，穿透成排' },
+    lightning: { id:'lightning', name:'雷电', icon:'⚡', range:140, interval:0.68, mult:1.35, desc:'链式闪电，跳 3 目标' }
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
 
@@ -430,9 +430,9 @@
       { id: 'storm',    name: '千刃', tier: '大', cd: 11.0, w: 1, mult: 0.55, hits: 4, radius: 50, rmul: 1.0, self: 1, desc: '大招：半径 50 内连斩 4 次，每次 55%' }
     ],
     '长枪': [
-      { id: 'pierce', name: '贯穿',   tier: '小', cd: 3.0,  w: 3, len: 115, width: 26, mult: 0.75, rmul: 1.15, desc: '短CD：向前贯穿整条直线' },
-      { id: 'charge', name: '突刺',   tier: '中', cd: 7.0,  w: 2, dist: 40, width: 32, mult: 1.7, rmul: 2.0, desc: '中CD冲锋：向前冲锋，沿途 170% 伤害' },
-      { id: 'sweep2', name: '回马枪', tier: '大', cd: 11.0, w: 1, len: 110, width: 30, mult: 1.3, rmul: 1.0, desc: '大招：前后各一道横扫，130% 伤害' }
+      { id: 'pierce', name: '贯穿',   tier: '小', cd: 3.0,  w: 3, len: 115, width: 70, mult: 0.75, rmul: 1.15, desc: '短CD：向前贯穿整条直线' },
+      { id: 'charge', name: '突刺',   tier: '中', cd: 7.0,  w: 2, dist: 22, width: 80, mult: 1.7, rmul: 2.0, desc: '中CD冲锋：向前冲锋，沿途 170% 伤害' },
+      { id: 'sweep2', name: '回马枪', tier: '大', cd: 11.0, w: 1, len: 110, width: 75, mult: 1.3, rmul: 1.0, desc: '大招：前后各一道横扫，130% 伤害' }
     ],
     // ---- 远程/法术武器专属技能组 ----
     '长弓': [
@@ -1468,6 +1468,8 @@
   /* 武器基础技能结算：挑一个冷却就绪的技能释放，各技能效果互不相同 */
   function applyWeaponSkill(g, p, near, dmg, isCrit, sks) {
     if (!sks || !sks.length) return;
+    // 技能动作没播完不放下一个，避免多个技能叠在一起
+    if (g.time < (p.skLock || 0)) return;
     if (!near || near.hp <= 0) {
       // 主目标已死：只能另选「攻击范围内」的怪，避免技能打到射程外的目标
       near = nearestEnemy(g);
@@ -1500,6 +1502,7 @@
     let r = g.rng() * total, sk = pool[pool.length - 1];
     for (const s of pool) { r -= (s.w || 1); if (r <= 0) { sk = s; break; } }
     cd[sk.id] = g.time + sk.cd;
+    p.skLock = g.time + (sk.lock || 0.5);   // 全局施法后摇
     // 技能效果距离：至少够到当前目标，再叠加各自的射程倍率
     // 技能范围：至少够到当前目标，但最多不超过射程 2 倍（防止击退把 near 推远后范围无限膨胀）
     const sR = Math.min(Math.max(p.range * (sk.rmul || 1), near ? dist(near, p) + near.r + 6 : 0), p.range * 2.0);
@@ -2441,7 +2444,7 @@
             const dx = e.x - p.x, dy = e.y - p.y;
             const proj = dx * dfx + dy * dfy;
             if (proj < 0 || proj > p.range + e.r) continue;
-            if (Math.abs(-dx * dfy + dy * dfx) <= 26 * (1 + (g.mods.aoe || 0) / 120) + e.r * 0.4) {
+            if (Math.abs(-dx * dfy + dy * dfx) <= 40 * (1 + (g.mods.aoe || 0) / 120) + e.r * 0.4) {
               if (!targets.some(t => t.e === e)) targets.push({ e, mult: 1 });
             }
           }
@@ -2468,7 +2471,7 @@
         // slash：近身扇形。判定角度跟刀光视觉走（各武器刀光宽窄不同），不再一刀切 ±120°
         const FRONT = 1.05 + (g.mods.aoe || 0) * 0.006;
         const wfx = (g.gear && g.gear.weapon && g.gear.weapon.fx) || 'thrust';
-        const ARC_LIMIT = ({ thrust: 1.15, heavy: 2.0, twin: 0.80, pierce: 0.60 }[wfx] || 1.15) + (g.mods.aoe || 0) * 0.004;
+        const ARC_LIMIT = ({ thrust: 1.15, heavy: 2.0, twin: 0.80, pierce: 0.95 }[wfx] || 1.15) + (g.mods.aoe || 0) * 0.004;
         for (const e of g.enemies) {
           if (!e || e.hp <= 0) continue;
           if (dist(e, p) > p.range + e.r * 0.35) continue;

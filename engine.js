@@ -705,7 +705,24 @@
     /* 资源 */
     comboMax: 5,
     shieldPerHit: 8,
-    shieldMax: 40
+    shieldMax: 40,
+    /* 难度曲线：档位墙 + 单次爆发封顶 */
+    wallPow: 3,        // 越墙后血量增长指数（原 8）
+    wallCap: 90,         // 越墙后血量硬上限（原无上限，30 层达 1e8）
+    wallAtkPow: 0.2,     // 墙上对攻击的放大指数（原 0.3）
+    hitCapPct: 0.45,     // 单次伤害最多占生命上限的比例（原无上限）
+    atkLate: 1.35,        // 后期攻击陡增系数（原 0.6，配合封顶后需要更陡的基础攻击）
+    /* 压力来源：玩家速度 124 远快于怪 30-64，近身怪整局只能蹭到十几下，
+       所以真正的难度杠杆是"命中频率"，而不是单下伤害 */
+    pressFrom: 6,        // 压力从第 6 层起才叠加（前几层保持原来的新手体验）
+    speedGrow: 0.02,     // 每层怪物提速（原为固定速度）
+    speedGrowCap: 0.55,  // 提速上限
+    behCap: 0.45,        // 行为怪（自爆/暗箭/裂体）占比上限（原 0.14）
+    behGrow: 0.02,       // 行为怪占比每层增长（原 0.010）
+    shootCdMin: 2.4,     // 暗箭手射击间隔下限（原固定 5.0）
+    shootCdGrow: 0.09,   // 每层缩短的射击间隔
+    lsHitCap: 0.03,      // 单次吸血最多回生命上限的比例（原无上限）
+    healRateCap: 0.017   // 每秒治疗总量上限（占生命上限比例，原无上限）
   };
 
   /* ============================================================
@@ -841,12 +858,11 @@
     },
     lifesteal(g, ctx) {
       const rate = 0.045 + (ctx.bonus || 0) + (g.up.master === 'berserker' ? 0.12 : 0);
-      const h = Math.max(1, Math.round(ctx.dmg * rate * ctx.power));
       const p = g.player;
-      const before = p.hp;
-      p.hp = Math.min(p.maxHp, p.hp + h);
-      const over = h - (p.hp - before);
-      recSurv(g, 'heal', '机制·吸血', p.hp - before);
+      /* 单次吸血封顶：后期攻速 + 群体伤害下，吸血原本一口就能回满，
+         这是"回复 > 承伤"的主要来源 */
+      const h = Math.min(Math.max(1, Math.round(ctx.dmg * rate * ctx.power)), Math.max(1, Math.round(p.maxHp * TUNE.lsHitCap)));
+      const over = healPlayer(g, h, '机制·吸血').over;
       // 血盾：溢出转护盾
       if (over > 0 && g.syn.has('bloodShield') && g.res.shieldMax > 0) {
         const b2 = g.res.shield;
@@ -1627,10 +1643,8 @@
     }
     // 传说：血契（伤害转生命）
     if (hasUnique(g, 'vampire')) {
-      const heal = dmg * 0.04, before = p0.hp;
-      p0.hp = Math.min(p0.maxHp, p0.hp + heal);
-      const over = heal - (p0.hp - before);
-      recSurv(g, 'heal', '传说·血族', p0.hp - before);
+      const heal = dmg * 0.04;
+      const over = healPlayer(g, heal, '传说·血族').over;
       if (over > 0 && g.res) {
         const cap = Math.max(40, g.res.shieldMax || 0);   // 护盾上限已随等级成长
         const bs = g.res.shield || 0;
@@ -2189,15 +2203,11 @@
     }
     // 套装：血族 4 件击杀回血
     if (g._setLifesteal) {
-      const b4 = g.player.hp;
-      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * g._setLifesteal);
-      recSurv(g, 'heal', '套装·血族', g.player.hp - b4);
+      healPlayer(g, g.player.maxHp * g._setLifesteal, '套装·血族');
     }
     // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
     if (hasUnique(g, 'bloodthirst')) {
-      const b5 = g.player.hp;
-      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * 0.03);
-      recSurv(g, 'heal', '传说·嗜血', g.player.hp - b5);
+      healPlayer(g, g.player.maxHp * 0.03, '传说·嗜血');
       for (let i = 0; i < 4; i++) {
         pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 14, y: e.y + (g.rng() - 0.5) * 14,
           tx: g.player.x, ty: g.player.y, color: '#ff4d4d', r: 2.6,
@@ -2364,19 +2374,35 @@
      ============================================================ */
   // 档位对应的深度上限：1档10层 / 2档20层 / 3档30层，超过则敌人陡增
   const TIER_CAP = [3, 10, 20, 30];
+  /* 档位墙：原为 8 次方，越墙瞬间血量 ×3 万 / 攻击 ×22，
+     玩家要么被秒、要么打不完怪（层内超时），两头都不是难度。
+     改为低次幂 + 硬上限，后期表现为"慢"而不是"不可能"。 */
   function tierWall(g) {
     const cap = TIER_CAP[Math.max(g.buildTier || 0, g.maxTier || 0)] || 3;
-    return g.depth <= cap ? 1 : Math.pow(g.depth / cap, 8);
+    if (g.depth <= cap) return 1;
+    return Math.min(Math.pow(g.depth / cap, TUNE.wallPow), TUNE.wallCap);
+  }
+
+  /* 压力斜坡：0 → 1，第 pressFrom 层开始才叠加，避免新手期就被压制 */
+  function pressureOf(g) {
+    const f = TUNE.pressFrom;
+    return Math.max(0, Math.min(1, (g.depth - f) / (TUNE.maxDepth - f)));
+  }
+
+  /* 深度缩放：普通怪与层主共用一份，避免两处公式漂移 */
+  function depthScale(g, d, wall) {
+    const late = Math.max(0, d - 16) * 0.0105;   // 后期陡增：放大"会不会选装备"的差距
+    const rm = g.routeMod;
+    const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
+    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
+    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * TUNE.atkLate, d - 1) * Math.pow(wall, TUNE.wallAtkPow) * (rm ? rm.atk : 1) * early;
+    return { hpS, atkS };
   }
 
   function spawnAt(g, k, ang, dd) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0105;   // 后期陡增：放大"会不会选装备"的差距
-    const rm = g.routeMod;
-    const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
+    const { hpS, atkS } = depthScale(g, d, wall);
     const p = g.player;
     const ex = p.x + Math.cos(ang) * dd, ey = p.y + Math.sin(ang) * dd;
     g.enemies.push({
@@ -2384,7 +2410,8 @@
       wanderT: g.rng() * 2, wanderA: g.rng() * Math.PI * 2,
       hp: k.hp * hpS, maxHp: k.hp * hpS, atk: k.atk * atkS,
       kind: k.id, kname: k.name,
-      speed: k.speed, r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
+      speed: k.speed * (1 + Math.min(TUNE.speedGrowCap, pressureOf(g) * 30 * TUNE.speedGrow)),
+      r: k.r, color: k.color, xp: k.xp, cd: 0, flash: 0, dead: false,
       kx: 0, ky: 0, spawn: 0.5,
       ai: k.ai || null, blast: k.blast || 0, shootR: k.shootR || 0, keep: k.keep || 0,
       gen: 0
@@ -2445,7 +2472,7 @@
         if (d >= 4) beh.push(EKINDS.find(x => x.id === 'bomber'));
         if (d >= 7) beh.push(EKINDS.find(x => x.id === 'archer'));
         if (d >= 10) beh.push(EKINDS.find(x => x.id === 'slime'));
-        const behChance = Math.min(0.14, 0.04 + (d - 4) * 0.010);   // 4 层 4% → 14 层 14%
+        const behChance = Math.min(TUNE.behCap, 0.04 + (d - 4) * TUNE.behGrow * (0.4 + pressureOf(g)));
         if (beh.length && g.rng() < behChance) k = beh[Math.floor(g.rng() * beh.length)];
         else k = pool[Math.floor(g.rng() * pool.length)];
       }
@@ -2460,11 +2487,7 @@
   function spawnBoss(g) {
     const d = g.depth;
     const wall = tierWall(g);
-    const late = Math.max(0, d - 16) * 0.0105;
-    const rm = g.routeMod;
-    const early = d <= 3 ? 0.7 + 0.1 * (d - 1) : 1;   // 新手保护：前 3 层 70%/80%/90%
-    const hpS = Math.pow(1 + TUNE.enemyHpGrow + late, d - 1) * wall * (rm ? rm.hp : 1) * early * ((g.perkFx && g.perkFx.enemyHpMul) || 1);
-    const atkS = Math.pow(1 + TUNE.enemyAtkGrow + late * 0.6, d - 1) * Math.pow(wall, 0.3) * (rm ? rm.atk : 1) * early;
+    const { hpS, atkS } = depthScale(g, d, wall);
     const p = g.player;
     const ang = g.rng() * Math.PI * 2, dd = offscreenDist(g, ang, 30);
     const rawHp = BOSS_HP_BASE * 2.2 * hpS;
@@ -2472,7 +2495,8 @@
     const critAvg = 1 + (p.crit / 100) * (p.critdmg / 100 - 1);
     const dps = p.atk * critAvg / Math.max(0.1, p.atkInterval);
     const cap = dps * 38;
-    const hp = wall > 1.01 ? rawHp : Math.min(rawHp, Math.max(cap, p.atk * 30));
+    // 旧版在越墙后取消封顶，层主血量直接冲到玩家 DPS 的百万倍 → 只能靠超时判负
+    const hp = Math.min(rawHp, Math.max(cap, p.atk * 30));
     g.enemies.push({
       x: p.x + Math.cos(ang) * dd, y: p.y + Math.sin(ang) * dd,
       hp, maxHp: hp, atk: 6 * atkS, speed: 36, r: 30,
@@ -2511,9 +2535,7 @@
     if (g.res.regenPct > 0 && p.hp > 0) {
       const sinceHit = g.time - (g.res.lastHitT || -99);
       if (g.awake === 'regen' || sinceHit >= 0.6) {
-        const b6 = p.hp;
-        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * g.res.regenPct * dt);
-        recSurv(g, 'heal', '机制·再生', p.hp - b6);
+        healPlayer(g, p.maxHp * g.res.regenPct * dt, '机制·再生');
       }
     }
 
@@ -3020,7 +3042,7 @@
           }
           e.cd -= dt;
           if (e.cd <= 0 && d <= (e.shootR || 130)) {
-            e.cd = 5.0;
+            e.cd = Math.max(TUNE.shootCdMin, 5.0 - pressureOf(g) * 30 * TUNE.shootCdGrow);
             const ang2 = Math.atan2(p.y - e.y, p.x - e.x);
             g.eproj.push({ x: e.x, y: e.y, vx: Math.cos(ang2) * 190, vy: Math.sin(ang2) * 190, dmg: e.atk, life: 1.4, r: 5, color: e.color });
             pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.16, max: 0.16, r: 14 });
@@ -3160,9 +3182,7 @@
         pushFx(g, { t: 'line', x: s.x, y: s.y, x2: tgt.x, y2: tgt.y, color: '#c0a8ff', life: 0.12, max: 0.12 });
         // 血契：召唤物伤害吸血
         if (g.syn && g.syn.has('bloodPact')) {
-          const b7 = g.player.hp;
-          g.player.hp = Math.min(g.player.maxHp, g.player.hp + Math.max(1, Math.round(d * 0.06)));
-          recSurv(g, 'heal', '协同·血契', g.player.hp - b7);
+          healPlayer(g, Math.max(1, Math.round(d * 0.06)), '协同·血契');
         }
       }
     }
@@ -3199,7 +3219,7 @@
     g.stageTime += dt;
     // 硬超时：层内超过 165 秒直接判负，杜绝无限僵局
     if (g.stageTime > TUNE.stageLimit + 110) {
-      g.over = true; g.win = false; g.paused = true;
+      g.over = true; g.win = false; g.paused = true; g.overReason = 'stall';
     }
     if (g.stageTime > TUNE.stageLimit) {
       g.enrage += dt;
@@ -3207,7 +3227,7 @@
       for (const e of g.enemies) if (e && e.boss && e.hp > 0) { e.hp -= e.maxHp * 0.02 * dt; if (e.hp <= 0) killEnemy(g, e); }
       // 每秒流失 2% 最大生命，逼玩家结束
       p.hp -= p.maxHp * 0.02 * dt;
-      if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
+      if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; g.overReason = 'drain'; }
       if (g.fx.length < 200 && Math.random() < 0.15) {
         pushFx(g, { t: 'text', x: p.x + (Math.random()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
       }
@@ -3277,10 +3297,41 @@
     return near;
   }
 
+  /* 每秒治疗封顶：后期吸血量随 DPS 线性增长，不加限制时承伤永远追不上回复。
+     超出秒上限的部分直接作废（并计入 healCut 账目，便于复查封顶强度）。 */
+  function healPlayer(g, amt, src) {
+    const p = g.player, out = { got: 0, over: 0 };
+    if (!p || !(amt > 0)) return out;
+    const cap = p.maxHp * TUNE.healRateCap;
+    if (cap > 0) {
+      const sec = Math.floor(g.time);
+      if (g._healSec !== sec) { g._healSec = sec; g._healAcc = 0; }
+      const left = cap - g._healAcc;
+      if (left <= 0) { recSurv(g, 'healCut', src, amt); return out; }
+      if (amt > left) { recSurv(g, 'healCut', src, amt - left); amt = left; }
+      g._healAcc += amt;
+    }
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + amt);
+    out.got = p.hp - before;
+    out.over = Math.max(0, amt - out.got);   // 满血溢出，交由调用方决定是否转盾
+    recSurv(g, 'heal', src, out.got);
+    return out;
+  }
+
   function hurtPlayer(g, raw, e) {
     const p = g.player, r = g.res;
     let dmg = Math.max(1, Math.round(raw));
     const from = e ? (e.kname || e.kind || '未知怪') : '弹幕';
+    /* 单次爆发封顶：旧版后期一下 647 点 vs 生命上限 237，
+       四分之一的局被一发秒杀——生死取决于走位蹭到一下，而不是 build 好坏。
+       超出部分计入"格挡"账目，方便复查封顶触发频率。 */
+    const hitCap = TUNE.hitCapPct > 0 ? Math.max(1, Math.round(p.maxHp * TUNE.hitCapPct)) : Infinity;
+    if (dmg > hitCap) {
+      recSurv(g, 'clamp', from, dmg - hitCap);
+      dmg = hitCap;
+      pushFx(g, { t: 'text', x: p.x - 14, y: p.y - 34, txt: '格挡', color: '#ffd75c', life: 0.5, max: 0.5 });
+    }
     recSurv(g, 'raw', from, dmg);
     // 传说：幽影（概率闪避）
     if (hasUnique(g, 'wraith') && g.rng() < 0.25) {
@@ -3376,7 +3427,7 @@
       pushFx(g, { t: 'text', x: p.x, y: p.y - 46, txt: '灵魂溃散', color: '#b48cff', life: 0.7, max: 0.7 });
     }
     triggerMechs(g, 'onHurt', null, p.atk, false);
-    if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; }
+    if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; g.overReason = 'dead'; }
   }
 
   /* ============================================================
@@ -3392,9 +3443,7 @@
     g.killsNeed = Math.max(16, Math.round(TUNE.killsPerStage * (1 + (g.depth - 1) * 0.05) * ramp));
     g.stageReady = false; g.paused = false;
     {
-      const b8 = g.player.hp;
-      g.player.hp = Math.min(g.player.maxHp, g.player.hp + g.player.maxHp * TUNE.healPerStage);
-      recSurv(g, 'heal', '清层回血', g.player.hp - b8);
+      healPlayer(g, g.player.maxHp * TUNE.healPerStage, '清层回血');
     }
     // 路线效果（只作用于本层）
     const route = g.nextRoute; g.nextRoute = null;

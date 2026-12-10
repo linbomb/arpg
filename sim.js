@@ -162,7 +162,7 @@ function runOne(seed, mode, opt) {
   g._killBy = {};     // 击杀归因：统计各技能/普攻的击杀占比
   const surv = !!(opt && opt.surv);
   const picks = {};   // 选择构成：装备/特效/淬炼/路线/跳过 各拿了多少
-  if (surv) { g._surv = { heal: {}, shield: {}, raw: {}, taken: {}, absorb: {}, blocked: {}, dodge: {}, guard: {}, dealt: 0 }; g._dmgBy = {}; }
+  if (surv) { g._surv = { heal: {}, shield: {}, raw: {}, taken: {}, absorb: {}, blocked: {}, dodge: {}, guard: {}, clamp: {}, healCut: {}, dealt: 0 }; g._dmgBy = {}; }
   const sum = (o) => Object.values(o || {}).reduce((a, x) => a + x.amt, 0);
   const snap = (d) => ({
     d, t: Math.round(g.time),
@@ -183,7 +183,7 @@ function runOne(seed, mode, opt) {
     if (st && st.need && st.need.length) g._prefMech = st.need[0];
   }
   const maxTicks = Math.ceil(TIME_CAP / dt) + 8;
-  let tick = 0, lastDepth = g.depth;
+  let tick = 0, lastDepth = g.depth, lowHp = 1;
   const curve = surv ? [snap(lastDepth)] : null;
   // 走位：游戏内已自动寻路/自动朝最近敌人，模拟不额外干预（真人站桩也是最优解）
   while (!g.over && tick < maxTicks) {
@@ -191,20 +191,24 @@ function runOne(seed, mode, opt) {
     // 奖励现在是累计制：模拟里立刻领取，保证与之前行为一致
     if ((g.pendingChoices || 0) > 0 && E.openPending(g)) { chooseByStrategy(g, mode, picks); continue; }
     E.step(g, dt); tick++;
+    if (surv) { const pc = g.player.hp / Math.max(1, g.player.maxHp); if (pc < lowHp) lowHp = pc; }
     if (surv && g.depth !== lastDepth) { curve.push(snap(lastDepth)); lastDepth = g.depth; }
     if (g.time > TIME_CAP) break;
   }
   if (surv && curve[curve.length - 1].d === lastDepth) curve.push(snap(lastDepth));
 
-  /* 结束原因：通关 / 阵亡 / 僵局硬超时（层内超 stageLimit+110 秒判负）/ 模拟时间上限 / 步数上限 */
+  /* 结束原因：通关 / 阵亡 / 僵局硬超时（层内超 stageLimit+110 秒判负）/ 超时流失 / 模拟时间上限 */
   let end;
+  const why = g.overReason;
   if (g.win) end = 'win';
   else if (!g.over) end = (g.time > TIME_CAP - 1e-9 || tick >= maxTicks) ? 'timeout' : 'tickcap';
-  else if (g.stageTime > T.stageLimit + 110) end = 'stall';
-  else end = 'dead';
+  else if (why === 'stall' || why === 'drain') end = 'stall';
+  else if (why === 'dead') end = 'dead';
+  else end = (g.stageTime > T.stageLimit + 110) ? 'stall' : 'dead';
 
   const out = {
     end, seed,
+    reason: why || null,
     depth: Math.min(g.depth, T.maxDepth), win: g.win, time: Math.round(g.time), level: g.level,
     kills: g.killsTotal, bonds: g.bonds.length,
     syn: g.syn ? g.syn.size : 0, awake: g.awake || null,
@@ -228,6 +232,10 @@ function runOne(seed, mode, opt) {
       heal: Math.round(sum(s.heal)), shield: Math.round(sum(s.shield)),
       hitsN: Object.values(s.raw).reduce((a, x) => a + x.n, 0),
       maxHit: Math.round(s.maxHit || 0),
+      clamp: Math.round(sum(s.clamp)),
+      healCut: Math.round(sum(s.healCut)),
+      clampN: Object.values(s.clamp || {}).reduce((a, x) => a + x.n, 0),
+      lowHp: +(lowHp * 100).toFixed(1),
       dodgeN: Object.values(s.dodge).reduce((a, x) => a + x.n, 0),
       guardN: Object.values(s.guard).reduce((a, x) => a + x.n, 0),
       takenBy: flat(s.taken), rawBy: flat(s.raw), healBy: flat(s.heal), shieldBy: flat(s.shield),

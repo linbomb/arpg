@@ -2493,7 +2493,8 @@ function showOver(){
       document.getElementById('again').onclick = () => { ov.className=''; restart(); };
     });
   } else {
-    ovShow(`<h2 style="color:#e07070">你死了</h2>
+    const whyTxt = { stall: '僵局 · 打不完怪', drain: '僵局 · 时间耗尽', dead: '你死了' }[g.overReason] || '你死了';
+    ovShow(`<h2 style="color:#e07070">${whyTxt}</h2>
       <div class="stat">止步深度 <b>${g.depth}</b> / ${DATA.TUNE.maxDepth}<br>
       击杀 <b>${g.killsTotal}</b> · 等级 <b>${g.level}</b><br>
       用时 <b>${Math.floor(g.time/60)} 分 ${String(Math.floor(g.time%60)).padStart(2,'0')} 秒</b><br>

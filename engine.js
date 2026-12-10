@@ -86,17 +86,17 @@
   const ACTIONS = {
     // 普攻三连：左挥 → 右挥 → 上撩横扫（每次的起点=上一次的收招位）
     atk0: { dur: 0.21, keys: [
-      { ang:  0.86, rot:  0.12, lunge:  2, sx: 1.05, sy: 0.95 },
-      { ang: -1.02, rot: -0.14, lunge:  8, sx: 0.96, sy: 1.05 },
-      { ang: -0.72, rot: -0.03, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang:  0.92, rot:  0.14, lunge:  0, sx: 1.04, sy: 0.96, ez: 2 },   // 起手：迅速拉到大后摆
+      { ang: -1.08, rot: -0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3 },   // 出手：加速劈过，命中瞬间最快
+      { ang: -0.72, rot: -0.03, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },  // 收招：减速停稳
     atk1: { dur: 0.21, keys: [
-      { ang: -0.80, rot: -0.11, lunge:  2, sx: 1.04, sy: 0.96 },
-      { ang:  0.94, rot:  0.14, lunge:  8, sx: 0.96, sy: 1.05 },
-      { ang:  0.62, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
+      { ang: -0.86, rot: -0.13, lunge:  0, sx: 1.03, sy: 0.97, ez: 2 },
+      { ang:  1.00, rot:  0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3 },
+      { ang:  0.62, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },
     atk2: { dur: 0.25, keys: [
-      { ang:  0.70, rot:  0.09, lunge:  1, sx: 1.03, sy: 0.97 },
-      { ang: -1.42, rot: -0.18, lunge: 10, sx: 0.95, sy: 1.06 },
-      { ang:  0.35, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },   // 收招停在右侧，下一次左挥衔接更顺
+      { ang:  0.78, rot:  0.10, lunge: -1, sx: 1.03, sy: 0.97, ez: 2 },
+      { ang: -1.48, rot: -0.20, lunge: 11, sx: 0.94, sy: 1.07, ez: 3 },
+      { ang:  0.35, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },   // 收招停在右侧，下一次左挥衔接更顺
     // 枪矛三连（长柄武器专属）：突刺 → 回抽横扫 → 上挑回旋，像舞枪
     spear0: { dur: 0.23, keys: [
       { ang:  0.92, rot:  0.06, lunge: -7, sx: 0.96, sy: 1.06 },
@@ -140,21 +140,21 @@
 
     // 突进/冲锋：压低重心前冲，武器前指
     thrustRun: { dur: 0.30, keys: [
-      { ang:  0.62, rot: -0.22, lunge: -3, sx: 0.93, sy: 1.08 },
-      { ang: -0.15, rot:  0.12, lunge: 15, sx: 1.08, sy: 0.93 },
-      { ang: -0.38, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00 } ] },
-    // 连斩：左右快挥三次
+      { ang:  0.70, rot: -0.24, lunge: -4, sx: 0.92, sy: 1.09, ez: 2 },   // 蓄力：压低重心后撤
+      { ang: -0.12, rot:  0.14, lunge: 16, sx: 1.10, sy: 0.92, ez: 3 },   // 爆发前冲，武器前指
+      { ang: -0.38, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00, ez: 2 } ] },
+    // 连斩：左右快挥三次（中段匀速穿过，不在每次换向时顿住）
     flurry: { dur: 0.44, keys: [
-      { ang:  0.75, rot:  0.12, lunge:  3, sx: 1.04, sy: 0.96 },
-      { ang: -0.95, rot: -0.12, lunge:  9, sx: 0.97, sy: 1.04 },
-      { ang:  0.95, rot:  0.12, lunge:  9, sx: 0.97, sy: 1.04 },
-      { ang: -0.90, rot: -0.10, lunge:  7, sx: 0.98, sy: 1.03 },
-      { ang: -0.60, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00 } ] },
-    // 旋转类（剑舞/旋风斩/千刃）：武器绕身一圈
+      { ang:  0.80, rot:  0.13, lunge:  2, sx: 1.04, sy: 0.96, ez: 2 },
+      { ang: -1.00, rot: -0.13, lunge:  9, sx: 0.97, sy: 1.04, ez: 1 },
+      { ang:  1.00, rot:  0.13, lunge: 10, sx: 0.97, sy: 1.04, ez: 1 },
+      { ang: -0.95, rot: -0.11, lunge:  8, sx: 0.98, sy: 1.03, ez: 1 },
+      { ang: -0.60, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },
+    // 旋转类（剑舞/旋风斩/千刃）：武器绕身一圈（加速起转 → 匀速 → 减速收势）
     spin: { dur: 0.52, keys: [
-      { ang: -0.45, rot:  0.00, lunge:  0, sx: 1.00, sy: 1.00 },
-      { ang: -0.30, rot:  3.14, lunge:  2, sx: 1.06, sy: 0.96 },
-      { ang: -0.45, rot:  6.28, lunge:  0, sx: 1.00, sy: 1.00 } ] },
+      { ang: -0.32, rot:  1.5708, lunge:  2, sx: 1.05, sy: 0.96, ez: 3 },
+      { ang: -0.28, rot:  4.7124, lunge:  3, sx: 1.07, sy: 0.95, ez: 1 },
+      { ang: -0.45, rot:  6.2832, lunge:  0, sx: 1.00, sy: 1.00, ez: 2 } ] },
     // 震地：举高后砸下
     slam: { dur: 0.34, keys: [
       { ang: -1.55, rot: -0.12, lunge: -2, sx: 0.97, sy: 1.10 },
@@ -222,13 +222,24 @@
     return pfx + av;
   }
 
+  /* 关键帧缓动：ez 写在「目标关键帧」上，决定进入该帧的那一段怎么走
+     缺省 = smoothstep（起收都缓，适合单段动作）
+     1 = 匀速穿过（连段中段不停顿，避免每段都顿一下）
+     2 = 先快后慢（起手/收招：迅速到位再慢慢停稳）
+     3 = 先慢后快（蓄力到出手：命中瞬间速度最大，打击感更硬） */
+  function easeOf(k, ez) {
+    if (ez === 1) return k;
+    if (ez === 2) return 1 - (1 - k) * (1 - k);
+    if (ez === 3) return k * k;
+    return k * k * (3 - 2 * k);
+  }
   function samplePose(a) {
     const u = Math.max(0, Math.min(1, a.t / a.dur));
     const pts = [a.from].concat(a.keys);
     const n = pts.length - 1;
     const f = u * n, i = Math.min(n - 1, Math.floor(f)), k = f - i;
     const A = pts[i], B = pts[i + 1];
-    const e = k * k * (3 - 2 * k);   // smoothstep：起收都缓，中段快
+    const e = easeOf(k, B.ez);
     return {
       ang:   A.ang   + (B.ang   - A.ang)   * e,
       rot:   A.rot   + (B.rot   - A.rot)   * e,
@@ -1750,22 +1761,25 @@
       const step = Math.max(sk.dist, Math.min(need, p.range * 1.6));
       p.x += Math.cos(p.face) * step;
       p.y += Math.sin(p.face) * step;
-      // 残影拖尾：沿冲刺路径留 3 道渐隐身影，强化速度感
-      for (let i = 1; i <= 3; i++) {
-        const t2 = i / 4;
-        pushFx(g, { t: 'afterimage', x: ox + (p.x - ox) * t2, y: oy + (p.y - oy) * t2, life: 0.16 + i * 0.03, max: 0.25 });
+      // 残影拖尾：沿冲刺路径留 5 道渐隐身影，逐帧错开出现，强化速度感
+      for (let i = 1; i <= 5; i++) {
+        const t2 = i / 6;
+        pushFx(g, { t: 'afterimage', x: ox + (p.x - ox) * t2, y: oy + (p.y - oy) * t2, life: 0.16 + i * 0.02, max: 0.26, delay: (i - 1) * 0.014 });
       }
-      pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.22, max: 0.22 });
+      pushFx(g, { t: 'line', x: ox, y: oy, x2: p.x, y2: p.y, color: '#cfe8ff', life: 0.22, max: 0.22, w: 1.6 });
       // 蹬地冲击环放到身后起点，避免在玩家身上凭空冒圈
       pushFx(g, { t: 'ring', x: ox, y: oy, color: '#cfe8ff', life: 0.24, max: 0.24, r: 22 });
       pushFx(g, { t: 'spark', x: ox, y: oy, ang: p.face + Math.PI, r: 2, color: '#cfe8ff', life: 0.16, max: 0.16 });
     } else if (sk.id === 'flurry') {
-      // 短剑·连斩：一撩一扫交叉成 X 形，两段错落更有节奏
+      // 短剑·连斩：三刀按动作节奏依次出现（一撩 → 一扫 → 正面直刺），不再同帧糊成一团
       if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
       const dd = dist(near, p);
       pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 0.62, dist: dd, variant: 1, life: 0.15, max: 0.15 });
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.62, dist: dd * 0.94, variant: 2, life: 0.2, max: 0.2 });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.62, dist: dd * 0.94, variant: 2, life: 0.16, max: 0.16, delay: 0.09 });
+      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dd * 1.04, variant: 0, life: 0.18, max: 0.18, big: true, delay: 0.19 });
       pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face, r: 2.5, color: '#eaf6ff', life: 0.18, max: 0.18 });
+      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face + 0.5, r: 2.2, color: '#eaf6ff', life: 0.18, max: 0.18, delay: 0.09 });
+      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face - 0.4, r: 2.6, color: '#ffffff', life: 0.2, max: 0.2, delay: 0.19 });
     } else if (sk.id === 'blink') {
       // 短剑·后跃：向远离目标方向闪身，脱离包围
       const a = Math.atan2(near.y - p.y, near.x - p.x);
@@ -1826,14 +1840,14 @@
       pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: sk.radius, life: 0.38, max: 0.38 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#b8ffcf', life: 0.32, max: 0.32, r: sk.radius });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e6fffa', life: 0.5, max: 0.5, r: sk.radius * 1.12 });
-      // 四道错落刀光：角度偏移 + 半径交替 + 形态轮换
+      // 四道错落刀光：跟着旋身节奏依次出现（角度偏移 + 半径交替 + 形态轮换）
       for (let i = 0; i < 4; i++) {
-        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.571 + 0.32, dist: sk.radius * (0.72 + (i % 2) * 0.14), variant: i % 3, big: true, life: 0.17 + i * 0.025, max: 0.17 + i * 0.025 });
+        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.571 + 0.32, dist: sk.radius * (0.72 + (i % 2) * 0.14), variant: i % 3, big: true, life: 0.17 + i * 0.025, max: 0.17 + i * 0.025, delay: i * 0.085 });
       }
-      // 外圈飞散火花
+      // 外圈飞散火花（同样错开）
       for (let i = 0; i < 6; i++) {
         const aa = p.face + i * 1.047;
-        pushFx(g, { t: 'spark', x: p.x + Math.cos(aa) * sk.radius * 0.82, y: p.y + Math.sin(aa) * sk.radius * 0.82, ang: aa, r: 1.8, color: '#b8ffcf', life: 0.2, max: 0.2 });
+        pushFx(g, { t: 'spark', x: p.x + Math.cos(aa) * sk.radius * 0.82, y: p.y + Math.sin(aa) * sk.radius * 0.82, ang: aa, r: 1.8, color: '#b8ffcf', life: 0.2, max: 0.2, delay: i * 0.045 });
       }
     } else if (sk.id === 'pierce') {
       // 长枪·贯穿：沿朝向一条直线
@@ -3080,6 +3094,8 @@
     /* --- 特效 --- */
     for (let i = g.fx.length - 1; i >= 0; i--) {
       const f = g.fx[i];
+      // 延迟生效：多段刀光/残影按节奏依次出现，而不是同一帧全糊在一起
+      if (f.delay > 0) { f.delay -= dt; continue; }
       f.life -= dt;
       if (f.t === 'spark' || f.t === 'bit') {
         f.x += f.vx * dt; f.y += f.vy * dt;

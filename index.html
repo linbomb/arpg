@@ -406,10 +406,10 @@ function weaponStyle(){
   return (it && WSTYLE[it.img]) || { c:'#cfe8ff', c2:'#ffffff', lw:7 };
 }
 
-/* 武器刃口轨迹：把武器两点（刃端/柄端）的世界坐标逐帧连成带，任何武器都有自己的轨迹 */
+/* 武器刃口轨迹：把武器两点（刃端/柄端）的世界坐标逐帧连成带，任何武器都有自己的轨迹
+   mo 必须与画身体时用的同一个姿态对象（关键帧姿态/旧形态/走位混合后的结果），否则轨迹会脱离刀身 */
 const TRAIL_LIFE = 0.19;
-function wTrailPt(p, ap, ang, gx, gy, lx, ly){
-  const mo = playerMotion(ap);
+function wTrailPt(p, mo, ang, gx, gy, lx, ly){
   const fr = p.face + mo.rot;
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const dx = gx + lx * ca - ly * sa;
@@ -421,11 +421,11 @@ function wTrailPt(p, ap, ang, gx, gy, lx, ly){
     y: p.y + mo.lunge * sf + sx * sf + sy * cf
   };
 }
-function sampleWeaponTrail(p, ap, ang, gx, gy, tipL, baseL){
+function sampleWeaponTrail(p, ap, mo, ang, gx, gy, tipL, baseL){
   if (!g.wtrail) g.wtrail = [];
   if (ap > 0.02) {
-    const t = wTrailPt(p, ap, ang, gx, gy, tipL[0], tipL[1]);
-    const b = wTrailPt(p, ap, ang, gx, gy, baseL[0], baseL[1]);
+    const t = wTrailPt(p, mo, ang, gx, gy, tipL[0], tipL[1]);
+    const b = wTrailPt(p, mo, ang, gx, gy, baseL[0], baseL[1]);
     g.wtrail.push({ x0:t.x, y0:t.y, x1:b.x, y1:b.y, t:g.time });
     if (g.wtrail.length > 48) g.wtrail.shift();
   }
@@ -583,7 +583,7 @@ function drawWeaponBody(w, p, ghost){
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 
-function drawHeldWeapon(p, ap, pose){
+function drawHeldWeapon(p, ap, pose, mo){
   const w = weaponFx();
   const it = g && g.gear && g.gear.weapon;
   const img = weaponImg(it && it.img);
@@ -626,7 +626,7 @@ function drawHeldWeapon(p, ap, pose){
     if (!attacking) { ctx.shadowColor = w.trail; ctx.shadowBlur = 4; }
     ctx.drawImage(img, ox, oy, S, S);
     ctx.shadowBlur = 0;
-    sampleWeaponTrail(p, ap, ang, gx, gy,
+    sampleWeaponTrail(p, ap, mo, ang, gx, gy,
       [ox + S*1.02, oy + S*0.02], [ox + S*0.18, oy + S*0.82]);
     ctx.restore();
     return;
@@ -648,7 +648,7 @@ function drawHeldWeapon(p, ap, pose){
   drawWeaponBody(w, p, false);
   ctx.shadowBlur = 0;
   const GL = p.r * (w.shape === 'pierce' ? 3.3 : w.shape === 'heavy' ? 3.1 : 2.7);
-  sampleWeaponTrail(p, ap, ang, gx, gy, [GL, 0], [0, 0]);
+  sampleWeaponTrail(p, ap, mo, ang, gx, gy, [GL, 0], [0, 0]);
   ctx.restore();
 }
 
@@ -1327,7 +1327,7 @@ function draw(){
   ctx.arc(p.r*0.39, -p.r*0.34, p.r*0.07, 0, 6.283);
   ctx.arc(p.r*0.39,  p.r*0.34, p.r*0.07, 0, 6.283); ctx.fill();
   // 手持武器（跟随朝向 + 攻击动作）
-  drawHeldWeapon(p, ap, pose);
+  drawHeldWeapon(p, ap, pose, mo);
   ctx.restore();
   ctx.restore();
 
@@ -1358,6 +1358,7 @@ function draw(){
   const fxStart = Math.max(0, g.fx.length - FX_DRAW_CAP);
   for (let fi = fxStart; fi < g.fx.length; fi++) {
     const f = g.fx[fi];
+    if (f.delay > 0) continue;   // 还没到出现时机的特效（多段刀光按节奏依次出现）
     if (f.x < vL || f.x > vR || f.y < vT || f.y > vB) continue;
     const a = f.life/f.max;
     if(f.t === 'text'){
@@ -1522,13 +1523,14 @@ function draw(){
       }
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     } else if(f.t === 'line'){
+      const lw = f.w || 1;   // 粗细倍率：位移技的冲刺线更粗更亮
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
-      ctx.globalAlpha = a*0.25; ctx.strokeStyle = f.color; ctx.lineWidth = 6;
+      ctx.globalAlpha = a*0.25; ctx.strokeStyle = f.color; ctx.lineWidth = 6*lw;
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
-      ctx.globalAlpha = a*0.9; ctx.lineWidth = 2;
+      ctx.globalAlpha = a*0.9; ctx.lineWidth = 2*lw;
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
-      ctx.globalAlpha = a; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8;
+      ctx.globalAlpha = a; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8*lw;
       ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x2, f.y2); ctx.stroke();
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.lineCap = 'butt';
     } else if(f.t === 'shard'){

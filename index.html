@@ -69,6 +69,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
 .bd.on{color:#0a0a0c;font-weight:700}
 #gear{display:none}   /* 槽位移入角色面板 */
 #skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;z-index:6}
+#pendBtn{position:absolute;right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:8;display:none;
+  align-items:center;gap:5px;padding:9px 13px;border-radius:22px;border:1px solid #c9a24a;
+  background:linear-gradient(180deg,#3a2c10,#221a08);color:#ffd98a;font-size:12.5px;letter-spacing:.5px;
+  box-shadow:0 0 16px rgba(220,170,60,.35), inset 0 1px 0 rgba(255,220,140,.25);animation:pendPulse 1.5s ease-in-out infinite}
+#pendBtn.show{display:flex}
+#pendBtn b{font-size:14px;color:#fff2c8}
+@keyframes pendPulse{0%,100%{box-shadow:0 0 12px rgba(220,170,60,.28), inset 0 1px 0 rgba(255,220,140,.2)}50%{box-shadow:0 0 22px rgba(255,200,90,.55), inset 0 1px 0 rgba(255,220,140,.35)}}
 .sk{position:relative;width:44px;height:44px;border-radius:9px;background:rgba(16,17,24,.88);border:1.5px solid #262a36;overflow:hidden;transition:border-color .15s,box-shadow .15s}
 .sk .skn{position:absolute;left:0;right:0;bottom:3px;font-size:8.5px;color:#6a7080;line-height:1;text-align:center;letter-spacing:.5px;z-index:2}
 .sk.rd{border-color:#4a9eff;box-shadow:0 0 9px rgba(74,158,255,.5),inset 0 0 8px rgba(74,158,255,.18)}
@@ -189,6 +196,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <div id="bagtip"></div>
   <div id="actbar"></div>
 </div>
+<div id="pendBtn"><span>🎁 奖励</span><b id="pendNum">0</b></div>
 <div id="choice">
   <div class="ct" id="ctitle">选择一件装备</div>
   <div class="cs">每层只能选一件</div>
@@ -197,7 +205,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101610"></script>
+<script src="engine.js?v=202612101625"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -283,6 +291,13 @@ function loop(t){
     if(g.over && !shownOver) showOver();
     updateHud();
     if(g.choosing) showChoice(); else hideChoice();
+    // 奖励按钮：有未领取的奖励才出现
+    const pb = document.getElementById('pendBtn'), pn = document.getElementById('pendNum');
+    const pnum = (g.pendingChoices || 0);
+    if (pb && pn) {
+      if (pnum > 0 && !g.choosing && !g.over) { pn.textContent = pnum; pb.classList.add('show'); }
+      else pb.classList.remove('show');
+    }
     draw();
   }
   requestAnimationFrame(loop);
@@ -577,8 +592,10 @@ function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
   const arm = (shAng, hx, hy, w, c1, c2) => {
     const sx = Math.cos(shAng) * R * 0.92, sy = Math.sin(shAng) * R * 0.92;
     const dx = hx - sx, dy = hy - sy, len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len;
-    const bend = Math.min(len * 0.26, R * 0.62);
+    // 肘部固定朝屏幕下方弯（自然下垂），不再随机朝法线方向
+    let nx = -dy / len, ny = dx / len;
+    if (ny < 0) { nx = -nx; ny = -ny; }
+    const bend = Math.min(len * 0.16, R * 0.42);
     const ex = (sx + hx) / 2 + nx * bend, ey = (sy + hy) / 2 + ny * bend;
     ctx.strokeStyle = 'rgba(4,10,20,.95)'; ctx.lineWidth = w + R * 0.16;
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
@@ -642,12 +659,16 @@ function drawHeldWeapon(p, ap, pose){
 
   const gx = p.r * 1.24, gy = p.r * 0.20;
   const _twoHand = (typeof weaponKind === 'function' ? weaponKind(g) : 'melee') === 'melee';
+  // 握持点在图标的归一化位置：越靠左下 = 越接近握柄尾端
+  const _fx = (it && it.fx) || 'thrust';
+  const HXN = _fx === 'pierce' ? 0.30 : _fx === 'heavy' ? 0.32 : 0.34;
+  const HYN = _fx === 'pierce' ? 0.70 : _fx === 'heavy' ? 0.68 : 0.64;
 
   // 手臂（压在武器下面）：跟着武器角度一起动
   if (img) {
-    const S0 = p.r * 2.75, ox0 = -S0 * 0.42, oy0 = -S0 * 0.58;
+    const S0 = p.r * 2.75, ox0 = -S0 * HXN, oy0 = -S0 * HYN;
     const ca0 = Math.cos(ang), sa0 = Math.sin(ang);
-    const hx0 = ox0 + S0 * 0.40, hy0 = oy0 + S0 * 0.60;
+    const hx0 = ox0 + S0 * HXN, hy0 = oy0 + S0 * HYN;   // = 0，握持点即旋转中心
     drawArmsToGrip(p, gx + hx0 * ca0 - hy0 * sa0, gy + hx0 * sa0 + hy0 * ca0, ang, _twoHand);
   } else {
     const L0 = p.r * 1.5;
@@ -659,7 +680,7 @@ function drawHeldWeapon(p, ap, pose){
 
   if (img) {
     const S = p.r * 2.75;
-    const ox = -S * 0.42, oy = -S * 0.58;
+    const ox = -S * HXN, oy = -S * HYN;
     if (attacking && ap > 0.08) {
       const lag = w.shape === 'heavy' ? 0.30 : 0.22;
       for (let i = 3; i >= 1; i--) {
@@ -2181,7 +2202,7 @@ function showChoice(){
   if (g && g.perkPending) { showPerks(); return; }
   if(!g.choices) return;
   document.getElementById('cskip').style.display = '';
-  const key = g.depth + '|' + g.choices.map(x => x.slot + x.name).join(',');
+  const key = g.depth + '|' + (g.choiceSeq || 0) + '|' + g.choices.map(x => x.slot + x.name).join(',');
   const el = document.getElementById('choice');
   if(key === choiceKey){ el.classList.add('show'); return; }
   choiceKey = key;
@@ -2368,12 +2389,24 @@ document.getElementById('ccards').addEventListener('click', e => {
   if(!g.choices) return;
   E.chooseItem(g, +d.dataset.i);
   hideChoice();
+  continuePending();
 });
 document.getElementById('cskip').addEventListener('click', () => {
   if(!g || !g.choices) return;
   E.skipChoice(g);
   hideChoice();
+  continuePending();
 });
+document.getElementById('pendBtn').addEventListener('click', () => {
+  if(!g) return;
+  if(E.openPending(g)) { choiceKey = ''; showChoice(); }
+});
+
+// 领完一个还有剩余：自动继续弹，不用反复点按钮
+function continuePending(){
+  if(!g) return;
+  if((g.pendingChoices || 0) > 0 && E.openPending(g)) { choiceKey = ''; showChoice(); }
+}
 
 let lastBondsHtml = null;
 function updateHud(){

@@ -197,7 +197,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101540"></script>
+<script src="engine.js?v=202612101555"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -575,7 +575,7 @@ function drawArmsToGrip(p, gripX, gripY, ang, twoHanded){
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
   const arm = (shAng, hx, hy, w, c1, c2) => {
-    const sx = Math.cos(shAng) * R * 0.78, sy = Math.sin(shAng) * R * 0.78;
+    const sx = Math.cos(shAng) * R * 0.92, sy = Math.sin(shAng) * R * 0.92;
     const dx = hx - sx, dy = hy - sy, len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len, ny = dx / len;
     const bend = Math.min(len * 0.26, R * 0.62);
@@ -639,7 +639,7 @@ function drawHeldWeapon(p, ap, pose){
   }
   else                              ang = base + Math.sin(g.time * 2.6) * 0.05;
 
-  const gx = p.r * 0.80, gy = p.r * 0.22;
+  const gx = p.r * 1.24, gy = p.r * 0.20;
   const _twoHand = (typeof weaponKind === 'function' ? weaponKind(g) : 'melee') === 'melee';
 
   // 手臂（压在武器下面）：跟着武器角度一起动

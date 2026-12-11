@@ -85,17 +85,18 @@
   const POSE_IDLE = { ang: -0.45, rot: 0, lunge: 0, sx: 1, sy: 1 };
   const ACTIONS = {
     // 普攻三连：左挥 → 右挥 → 上撩横扫（每次的起点=上一次的收招位）
+    // 规则：普攻一次只挥一下 —— atk0/atk1/atk2 各自只有 1 个 hit 标记，三连换的是形状不是段数
     atk0: { dur: 0.21, keys: [
       { ang:  0.92, rot:  0.14, lunge:  0, sx: 1.04, sy: 0.96, ez: 2 },   // 起手：迅速拉到大后摆
-      { ang: -1.08, rot: -0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3 },   // 出手：加速劈过，命中瞬间最快
+      { ang: -1.08, rot: -0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3, hit: 1 },   // 出手：加速劈过，命中瞬间最快
       { ang: -0.72, rot: -0.03, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },  // 收招：减速停稳
     atk1: { dur: 0.21, keys: [
       { ang: -0.86, rot: -0.13, lunge:  0, sx: 1.03, sy: 0.97, ez: 2 },
-      { ang:  1.00, rot:  0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3 },
+      { ang:  1.00, rot:  0.16, lunge:  9, sx: 0.95, sy: 1.06, ez: 3, hit: 1 },
       { ang:  0.62, rot:  0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },
     atk2: { dur: 0.25, keys: [
       { ang:  0.78, rot:  0.10, lunge: -1, sx: 1.03, sy: 0.97, ez: 2 },
-      { ang: -1.48, rot: -0.20, lunge: 11, sx: 0.94, sy: 1.07, ez: 3 },
+      { ang: -1.48, rot: -0.20, lunge: 11, sx: 0.94, sy: 1.07, ez: 3, hit: 1 },
       { ang:  0.35, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },   // 收招停在右侧，下一次左挥衔接更顺
     // 枪矛三连（长柄武器专属）：突刺 → 回抽横扫 → 上挑回旋，像舞枪
     spear0: { dur: 0.23, keys: [
@@ -144,16 +145,24 @@
       { ang: -0.12, rot:  0.14, lunge: 16, sx: 1.10, sy: 0.92, ez: 3 },   // 爆发前冲，武器前指
       { ang: -0.38, rot:  0.00, lunge:  2, sx: 1.00, sy: 1.00, ez: 2 } ] },
     // 连斩：左右快挥三次（中段匀速穿过，不在每次换向时顿住）
+    // hit 标记 = 一刀落下的时刻，刀光与伤害都跟着这里，不再手写 delay
     flurry: { dur: 0.44, keys: [
       { ang:  0.80, rot:  0.13, lunge:  2, sx: 1.04, sy: 0.96, ez: 2 },
-      { ang: -1.00, rot: -0.13, lunge:  9, sx: 0.97, sy: 1.04, ez: 1 },
-      { ang:  1.00, rot:  0.13, lunge: 10, sx: 0.97, sy: 1.04, ez: 1 },
-      { ang: -0.95, rot: -0.11, lunge:  8, sx: 0.98, sy: 1.03, ez: 1 },
+      { ang: -1.00, rot: -0.13, lunge:  9, sx: 0.97, sy: 1.04, ez: 1, hit: 1 },
+      { ang:  1.00, rot:  0.13, lunge: 10, sx: 0.97, sy: 1.04, ez: 1, hit: 1 },
+      { ang: -0.95, rot: -0.11, lunge:  8, sx: 0.98, sy: 1.03, ez: 1, hit: 1 },
       { ang: -0.60, rot: -0.02, lunge:  1, sx: 1.00, sy: 1.00, ez: 2 } ] },
-    // 旋转类（剑舞/旋风斩/千刃）：武器绕身一圈（加速起转 → 匀速 → 减速收势）
+    // 旋转类（旋风斩/飞刀风暴/冰霜新星）：武器绕身一圈（加速起转 → 匀速 → 减速收势）
     spin: { dur: 0.52, keys: [
       { ang: -0.32, rot:  1.5708, lunge:  2, sx: 1.05, sy: 0.96, ez: 3 },
       { ang: -0.28, rot:  4.7124, lunge:  3, sx: 1.07, sy: 0.95, ez: 1 },
+      { ang: -0.45, rot:  6.2832, lunge:  0, sx: 1.00, sy: 1.00, ez: 2 } ] },
+    // 剑舞/千刃：一圈切成四分之三圈落一刀，4 个 hit 标记 = 4 刀，整圈铺满不再只有前半有刀光
+    bladeDance: { dur: 0.56, keys: [
+      { ang: -0.30, rot:  1.5708, lunge:  2, sx: 1.05, sy: 0.96, ez: 3, hit: 1 },   // 起转慢
+      { ang: -0.30, rot:  3.1416, lunge:  3, sx: 1.06, sy: 0.95, ez: 1, hit: 1 },
+      { ang: -0.30, rot:  4.7124, lunge:  3, sx: 1.06, sy: 0.95, ez: 1, hit: 1 },
+      { ang: -0.34, rot:  6.2832, lunge:  2, sx: 1.04, sy: 0.97, ez: 2, hit: 1 },   // 收势减速
       { ang: -0.45, rot:  6.2832, lunge:  0, sx: 1.00, sy: 1.00, ez: 2 } ] },
     // 震地：举高后砸下
     slam: { dur: 0.34, keys: [
@@ -203,7 +212,8 @@
   const SKILL_ANIM = {
     dash: 'thrustRun', charge: 'thrustRun', blink: 'backstep',
     flurry: 'flurry',
-    storm: 'spin', whirlwind: 'spin', bladeStorm: 'spin', frostNova: 'spin',
+    storm: 'bladeDance',
+    whirlwind: 'spin', bladeStorm: 'spin', frostNova: 'spin',
     quake: 'slam',
     cleave: 'heavyChop', headshot: 'heavyChop',
     pierce: 'thrust', sweep2: 'thrust', arcaneBeam: 'thrust', poisonDart: 'thrust', pierceArrow: 'thrust',
@@ -273,6 +283,53 @@
     const TAU = Math.PI * 2;
     cur.rot = ((cur.rot + Math.PI) % TAU + TAU) % TAU - Math.PI;
     p.anim = { type: 'guard', t: 0, dur: 1e9, from: cur, keys: [cur] };
+  }
+
+  /* ============================================================
+     「挥几下」的唯一来源
+     ------------------------------------------------------------
+     规则：普攻一次只挥一下（atk0/atk1/atk2 各 1 个 hit）；技能按自己的说明声明多段，
+     段数与出手时刻写在动作关键帧的 hit 标记上，刀光/火花/伤害都排到这些时刻，
+     改动作节奏时不用再手调一堆 delay。
+     ============================================================ */
+  // 动作里每一刀的出手时刻（秒，相对动作开始）。pts = [当前姿态] + keys，故段数 = keys.length
+  function actionHits(type) {
+    const A = ACTIONS[type];
+    if (!A) return [];
+    const n = A.keys.length;
+    const out = [];
+    for (let i = 0; i < n; i++) if (A.keys[i].hit) out.push((i + 1) / n * A.dur);
+    return out;
+  }
+  // 取某动作的落刀时刻；技能声明的段数与动作标记数不一致时，按动作总时长均分兜底
+  // （宁可刀光密一点，也不要出现「说有 5 刀只砍出 4 刀」这种对不上的情况）
+  function swingTimes(type, n) {
+    const A = ACTIONS[type];
+    const H = actionHits(type);
+    if (!A || !H.length) return n ? Array.from({ length: n }, (_, i) => (i + 1) / n * (A ? A.dur : 0.2)) : H;
+    if (!n || n === H.length) return H;
+    return Array.from({ length: n }, (_, i) => (i + 1) / n * A.dur);
+  }
+  // 延后执行：按 g.time 计时，顿帧时和动作一起放慢，不会跑在动画前面
+  function schedule(g, at, fn) {
+    (g.sched || (g.sched = [])).push({ at: g.time + Math.max(0, at), fn });
+  }
+  /* 多段技能的排程器：返回 hit(at, run) 把每一刀排到它的出手帧。
+     伤害归因窗口（_curSkill/_curSrc/_dmgN）跟着那一刀走，否则延迟段会被记到普攻头上，
+     技能命中统计也会误报落空；命中数在最后一刀汇总成一次 cast。 */
+  function swingCaster(g, times, src, st) {
+    let done = 0, landed = 0;
+    return function (at, run) {
+      schedule(g, at, function () {
+        const _sk = g._curSkill, _src = g._curSrc, _n = g._dmgN;
+        g._curSkill = src; g._curSrc = src; g._dmgN = 0;
+        try { run(); landed += (g._dmgN || 0); }
+        finally { g._curSkill = _sk; g._curSrc = _src; g._dmgN = _n; }
+        if (++done === times.length) {
+          if (st) { st.hits += landed; if (!landed) st.zero++; }
+        }
+      });
+    };
   }
 
   /* ---- 武器专属辅助：只对特定武器生效，把弱流派拉起来 ---- */
@@ -354,15 +411,15 @@
     },
     thorns: {
       id: 'thorns', name: '荆棘', tier: 1, icon: '✳',
-      desc: '受击时反弹 40% 伤害给周围敌人',
-      cost: { hp: -6 },
-      up: { name: '荆棘强化', desc: '反弹 +25%' }
+      desc: '受击反弹 40% 伤害；血越少扎得越狠（残血最高 ×2），反弹掉的血有 15% 化为你的生命',
+      cost: { hp: -4 },
+      up: { name: '荆棘强化', desc: '反弹 +15%，汲取 +8%' }
     },
     guard: {
       id: 'guard', name: '铁壁', tier: 2, icon: '▣',
-      desc: '受到的伤害减免 5%（叠加，上限 30%）',
-      cost: { aspeed: -5 },
-      up: { name: '铁壁强化', desc: '减伤 +3%' }
+      desc: '伤害减免 6%（叠加，上限 45%）；挡掉的伤害会蓄能，攒满 25% 最大生命兑现成一次回血',
+      cost: { atk: -5 },
+      up: { name: '铁壁强化', desc: '减伤 +4%，蓄能上限 60%' }
     },
     combo: {
       id: 'combo', name: '连击', tier: 2, icon: '✦',
@@ -481,8 +538,8 @@
     explode:   { name: '爆炸·觉醒', desc: '爆炸范围 +50%' },
     shield:    { name: '护盾·觉醒', desc: '护盾上限翻倍' },
     regen:     { name: '再生·觉醒', desc: '再生翻倍且受击不中断' },
-    thorns:    { name: '荆棘·觉醒', desc: '反弹伤害翻倍并扩散' },
-    guard:     { name: '铁壁·觉醒', desc: '减伤上限提升到 45%' },
+    thorns:    { name: '荆棘·觉醒', desc: '反弹翻倍，汲取 +50%' },
+    guard:     { name: '铁壁·觉醒', desc: '减伤上限 45%→60%' },
     combo:     { name: '连击·觉醒', desc: '连斩伤害翻倍' },
     mine:      { name: '地雷·觉醒', desc: '地雷引爆时连锁' },
     summon:    { name: '召唤·觉醒', desc: '召唤物永久 + 上限 8' },
@@ -492,32 +549,17 @@
   const RARITY_TIER_BOOST = [0, 0.04, 0.10, 0.18];
 
   const BASES = [
-    // 武器 25 种：img 对应素材表 w01~w25，fx 决定攻击动作与技能组
-    { slot: 'weapon', name: '生锈短剑', tag: '突刺', stat: 'atk', v: 6, icon: '🗡', img: 'w01', fx: 'thrust' },
-    { slot: 'weapon', name: '骑士长剑', tag: '突刺', stat: 'atk', v: 8, icon: '🗡', img: 'w02', fx: 'thrust' },
-    { slot: 'weapon', name: '巨剑', tag: '重击', stat: 'atk', v: 12, icon: '⚔', img: 'w03', fx: 'heavy' },
-    { slot: 'weapon', name: '淬毒匕首', tag: '连击', stat: 'atk', v: 6, icon: '🔪', img: 'w04', fx: 'twin' },
-    { slot: 'weapon', name: '月牙弯刀', tag: '连击', stat: 'atk', v: 9, icon: '🔪', img: 'w05', fx: 'twin' },
-    { slot: 'weapon', name: '单手战斧', tag: '重击', stat: 'atk', v: 10, icon: '🪓', img: 'w06', fx: 'heavy' },
-    { slot: 'weapon', name: '双刃巨斧', tag: '重击', stat: 'atk', v: 13, icon: '🪓', img: 'w07', fx: 'heavy' },
-    { slot: 'weapon', name: '长柄战矛', tag: '贯穿', stat: 'atk', v: 9, icon: '⚔', img: 'w08', fx: 'pierce' },
-    { slot: 'weapon', name: '三叉戟', tag: '贯穿', stat: 'atk', v: 10, icon: '🔱', img: 'w09', fx: 'pierce' },
-    { slot: 'weapon', name: '重装战锤', tag: '重击', stat: 'atk', v: 12, icon: '🔨', img: 'w10', fx: 'heavy' },
-    { slot: 'weapon', name: '钉头锤', tag: '重击', stat: 'atk', v: 11, icon: '🔨', img: 'w11', fx: 'heavy' },
-    { slot: 'weapon', name: '木制法杖', tag: '自然', stat: 'atk', v: 8, icon: '🪄', img: 'w12', fx: 'thrust' },
-    { slot: 'weapon', name: '骨质短杖', tag: '腐蚀', stat: 'atk', v: 7, icon: '🦴', img: 'w13', fx: 'thrust' },
-    { slot: 'weapon', name: '长弓', tag: '贯穿', stat: 'atk', v: 8, icon: '🏹', img: 'w14', fx: 'pierce' },
-    { slot: 'weapon', name: '十字弩', tag: '精准', stat: 'atk', v: 9, icon: '🏹', img: 'w15', fx: 'pierce' },
-    { slot: 'weapon', name: '燧发火枪', tag: '爆发', stat: 'atk', v: 11, icon: '🔫', img: 'w16', fx: 'pierce' },
-    { slot: 'weapon', name: '投掷飞刀', tag: '多重', stat: 'atk', v: 7, icon: '🔪', img: 'w17', fx: 'twin' },
-    { slot: 'weapon', name: '锁链鞭', tag: '连击', stat: 'atk', v: 9, icon: '⛓', img: 'w18', fx: 'twin' },
-    { slot: 'weapon', name: '金属拳套', tag: '重击', stat: 'atk', v: 8, icon: '🥊', img: 'w19', fx: 'heavy' },
-    { slot: 'weapon', name: '死神镰刀', tag: '重击', stat: 'atk', v: 12, icon: '🌙', img: 'w20', fx: 'heavy' },
-    { slot: 'weapon', name: '双持短刀', tag: '连击', stat: 'atk', v: 8, icon: '🗡', img: 'w21', fx: 'twin' },
-    { slot: 'weapon', name: '符文长剑', tag: '突刺', stat: 'atk', v: 11, icon: '⚔', img: 'w22', fx: 'thrust' },
-    { slot: 'weapon', name: '水晶法杖', tag: '奥术', stat: 'atk', v: 10, icon: '🔮', img: 'w23', fx: 'thrust' },
-    { slot: 'weapon', name: '骷髅战锤', tag: '重击', stat: 'atk', v: 12, icon: '💀', img: 'w24', fx: 'heavy' },
-    { slot: 'weapon', name: '龙牙巨剑', tag: '重击', stat: 'atk', v: 14, icon: '⚔', img: 'w25', fx: 'heavy' },
+    /* 武器 8 种：一把武器 = 一种攻击方式（fx 动作 × 流派射程/节奏）× 一组技能。
+       原 25 种里 17 种只是换皮（动作、技能、射程全同），已删；
+       以后加武器必须带新的动作或新技能组，不再放同玩法复制品。 */
+    { slot: 'weapon', name: '骑士长剑', tag: '突刺', stat: 'atk', v: 8, icon: '🗡', img: 'w02', fx: 'thrust' },   // 斩击·短剑组：突进/连斩/剑舞
+    { slot: 'weapon', name: '双持短刀', tag: '连击', stat: 'atk', v: 8, icon: '🗡', img: 'w21', fx: 'twin' },    // 斩击·匕首组：背刺/毒刃/千刃
+    { slot: 'weapon', name: '长柄战矛', tag: '贯穿', stat: 'atk', v: 9, icon: '⚔', img: 'w08', fx: 'pierce' },  // 斩击·长枪组：贯穿/突刺/回马枪
+    { slot: 'weapon', name: '巨剑',     tag: '重击', stat: 'atk', v: 12, icon: '⚔', img: 'w03', fx: 'heavy' },  // 旋风·战斧组：震地/重劈/旋风斩
+    { slot: 'weapon', name: '水晶法杖', tag: '奥术', stat: 'atk', v: 10, icon: '🔮', img: 'w23', fx: 'thrust' }, // 陨石·法杖组：火球/冰霜新星/奥术洪流
+    { slot: 'weapon', name: '长弓',     tag: '贯穿', stat: 'atk', v: 8, icon: '🏹', img: 'w14', fx: 'pierce' },  // 剑雨·长弓组：贯穿箭/三连射/箭雨
+    { slot: 'weapon', name: '燧发火枪', tag: '爆发', stat: 'atk', v: 11, icon: '🔫', img: 'w16', fx: 'pierce' }, // 飞刀·火枪组：散弹/爆头/穿甲弹
+    { slot: 'weapon', name: '投掷飞刀', tag: '多重', stat: 'atk', v: 7, icon: '🔪', img: 'w17', fx: 'twin' },   // 雷电·飞刀组：刀扇/毒镖/飞刀风暴
     { slot: 'armor',  name: '皮甲', stat: 'hp',      v: 30, icon: '🧥' },
     { slot: 'armor',  name: '锁甲', stat: 'hp',      v: 42, icon: '🛡' },
     { slot: 'armor',  name: '法袍', stat: 'hp',      v: 26, icon: '👘' },
@@ -612,9 +654,9 @@
      新增武器加一个数组；新技能类型在 applyWeaponSkill 里加一个 case。 */
   const WEAPON_SKILL = {
     '短剑': [
-      { id: 'dash',   name: '突进',   tier: '小', cd: 3.0,  w: 3, dist: 18, rmul: 2.2, desc: '短CD机动：向前突进，穿过沿途敌人' },
-      { id: 'flurry', name: '连斩',   tier: '中', cd: 6.0,  w: 2, mult: 2.4, rmul: 0.9, desc: '中CD爆发：连续快斩，240% 伤害' },
-      { id: 'storm',  name: '剑舞',   tier: '大', cd: 9.0, w: 2, mult: 0.6, hits: 4, radius: 48, rmul: 1.0, self: 1, desc: '大招：身周剑舞，环身连斩 4 次，每次 60%' }
+      { id: 'dash',   name: '突进',   tier: '小', cd: 3.0,  w: 3, dist: 18, rmul: 2.2, desc: '短CD位移：向前突进穿过沿途敌人（0 次挥砍，只用来够位/脱身）' },
+      { id: 'flurry', name: '连斩',   tier: '中', cd: 6.0,  w: 2, mult: 2.4, rmul: 0.9, desc: '中CD爆发：挥 3 下（撩 → 扫 → 直刺），每刀 80%，共 240%' },
+      { id: 'storm',  name: '剑舞',   tier: '大', cd: 9.0, w: 2, mult: 0.6, hits: 4, radius: 48, rmul: 1.0, self: 1, desc: '大招：旋身挥 4 下，每刀 60%，每刀都打身周一圈' }
     ],
     '战斧': [
       { id: 'quake',     name: '震地',   tier: '小', cd: 3.0,  w: 3, radius: 34, mult: 0.5, knock: 9, rmul: 0.9, desc: '短CD：砸地，半径内 50% 伤害并击退' },
@@ -653,7 +695,7 @@
       { id: 'bladeStorm', name: '飞刀风暴', tier: '大', cd: 9.0, w: 2, radius: 60, hits: 5, mult: 0.45, rmul: 0.7, self: 1, desc: '大招：身周飞刀风暴，环身连斩 5 次，每次 45%' }
     ]
   };
-  // 25 种武器按 fx 复用四套基础技能组
+  // 武器按种类/fx 复用八套基础技能组（staff/bow/gun/throw 走种类，其余走 fx）
   const FX_SKILL = { thrust: '短剑', heavy: '战斧', twin: '匕首', pierce: '长枪' };
   const KIND_SKILL = { staff: '法杖', bow: '长弓', gun: '火枪', throw: '飞刀' };
   for (const b of BASES) {
@@ -737,7 +779,16 @@
     shootCdMin: 2.4,     // 暗箭手射击间隔下限（原固定 5.0）
     shootCdGrow: 0.09,   // 每层缩短的射击间隔
     lsHitCap: 0.03,      // 单次吸血最多回生命上限的比例（原无上限）
-    healRateCap: 0.017   // 每秒治疗总量上限（占生命上限比例，原无上限）
+    healRateCap: 0.017,  // 每秒治疗总量上限（占生命上限比例，原无上限）
+    /* 续航重做（12-11）：原来 1.7%/秒 对所有续航一视同仁，
+       三件再生"本该回 26/秒"实收 2.7/秒，89% 当场作废——堆件数零收益；
+       而护盾走的是另一条路（受击即回 18% 上限），完全没有每秒上限，
+       5 层三件就能做到"回盾 ≥ 承伤"直接无敌。一个独大、四个白给，这就是不平衡的来源。
+       下面三个旋钮把两头都收回来：上限可随续航投入抬升，护盾也纳入同源预算。 */
+    healRateStack: 0.25, // 每多 1 级续航（mechLv 求和），秒疗上限 +25%
+    shieldRateCap: 0.05, // 护盾每秒获取上限（占生命上限比例），与秒疗同样随件数增长
+    guardBankNeed: 0.25, // 铁壁：累计挡掉最大生命 25% 的伤害
+    guardBankHeal: 0.08  // → 兑现为 8% 最大生命的治疗（仍吃秒疗封顶）
   };
 
   /* ============================================================
@@ -903,9 +954,24 @@
     },
     shield(g, ctx) {
       const r = g.res;
-      r.shieldMax = TUNE.shieldMax * (1 + (ctx.bonus || 0)) * (g.awake === 'shield' ? 2 : 1) * (g.up.master === 'guardian' ? 1.8 : 1);
+      // 由 recalc 的基准乘本件加成，绝对赋值（不累乘），这样等级成长不会被抹掉
+      const base = r.shieldMaxBase || TUNE.shieldMax;
+      r.shieldMax = Math.round(base * (1 + (ctx.bonus || 0)) * (g.awake === 'shield' ? 2 : 1) * (g.up.master === 'guardian' ? 1.8 : 1));
       const b0 = r.shield;
-      r.shield = Math.min(r.shieldMax, r.shield + r.shieldMax * 0.18 * ctx.power);
+      // 每秒护盾上限：挨打越勤回盾越快的正反馈保留，但总量受控，且随续航投入放宽
+      let gain = r.shieldMax * 0.18 * ctx.power;
+      {
+        const cs = g.player.maxHp * (TUNE.shieldRateCap || 0) * (1 + (TUNE.healRateStack || 0) * (sustainLv(g) - 1));
+        if (cs > 0) {
+          const sec = Math.floor(g.time);
+          if (g._shSec !== sec) { g._shSec = sec; g._shAcc = 0; }
+          const left = cs - g._shAcc;
+          if (left <= 0) { recSurv(g, 'healCut', '护盾·超限', gain); gain = 0; }
+          else if (gain > left) { recSurv(g, 'healCut', '护盾·超限', gain - left); gain = left; }
+          g._shAcc += gain;
+        }
+      }
+      r.shield = Math.min(r.shieldMax, r.shield + gain);
       recSurv(g, 'shield', '机制·护盾', r.shield - b0);
     },
     combo(g, ctx) {
@@ -980,6 +1046,17 @@
     if (r > 0.62 - boost) return 1;
     return 0;
   }
+  /* 基础武器 → 攻击流派：远程/法术按种类，近战按动作。掉落与开局共用，避免两处漂移 */
+  function weaponBuildOf(base) {
+    const k = WEAPON_KIND[base.img];
+    if (k === 'staff') return 'meteor';
+    if (k === 'bow') return 'swordRain';
+    if (k === 'gun') return 'dagger';
+    if (k === 'throw') return 'lightning';
+    if (base.fx === 'heavy') return 'whirl';
+    return 'slash';
+  }
+
   function makeItem(gOrRng, depth, forceSlot, forceRarity, biasMech, opts) {
     const g = (gOrRng && gOrRng.rng) ? gOrRng : null;
     const rng = g ? g.rng : gOrRng;
@@ -990,16 +1067,7 @@
     let base = pool[Math.floor(rng() * pool.length)];
 
     // 武器槽：攻击流派按武器种类固定（不再随机，避免近战武器随机成远程大射程）
-    let weapon = null;
-    if (base.slot === 'weapon') {
-      const k = WEAPON_KIND[base.img];
-      if (k === 'staff') weapon = 'meteor';
-      else if (k === 'bow') weapon = 'swordRain';
-      else if (k === 'gun') weapon = 'dagger';
-      else if (k === 'throw') weapon = 'lightning';
-      else if (base.fx === 'heavy') weapon = 'whirl';
-      else weapon = 'slash';
-    }
+    const weapon = base.slot === 'weapon' ? weaponBuildOf(base) : null;
 
     // 机制修饰符：数量 = 稀有度（普通1/魔法2/稀有3/传说4）
     const modCount = Math.min(5, [1, 2, 3, 4][ri] + ((depth || 1) >= 15 ? 1 : 0) - (ri >= 3 ? 2 : 0));   // 传说词条更少（用规则换底子）
@@ -1485,14 +1553,21 @@
     if (cur.aspeed) aspeed *= (1 + cur.aspeed / 100);
     if (cur.range) range *= (1 + cur.range / 100);
     if (cur.dr) dr += cur.dr;
-    // 续航类机制：再生 / 荆棘 / 铁壁（按件数叠加，受觉醒强化）
+    /* 续航类机制：再生 / 荆棘 / 铁壁（按件数叠加，受觉醒强化）
+       这里必须先同步 mechCounts 再读：原来 mechCounts 是在本函数末尾才由 mechLv 覆盖的，
+       于是刚点完「铁壁强化」的那一次重算用的还是上一轮的件数，减伤要等下一次 recalc
+       才变化（面板上看起来像"点了没反应"）。 */
+    g.mechCounts = Object.assign({}, g.mechLv || {});
     {
       const mc0 = g.mechCounts;
       const nRegen = mc0.regen || 0, nThorns = mc0.thorns || 0, nGuard = mc0.guard || 0;
       g.res.regenPct = nRegen > 0 ? (0.030 + (nRegen - 1) * 0.015) * (g.awake === 'regen' ? 2 : 1) : 0;
       g.res.thornsPct = nThorns > 0 ? (0.40 + (nThorns - 1) * 0.15) * (g.awake === 'thorns' ? 2 : 1) : 0;
-      const guardCap = g.awake === 'guard' ? 0.45 : 0.30;
-      dr += Math.min(guardCap * 100, nGuard * 5);
+      g.res.thornsLeech = nThorns > 0 ? (0.15 + (nThorns - 1) * 0.08) * (g.awake === 'thorns' ? 1.5 : 1) : 0;
+      // 铁壁：每件 6%（原 5%），上限 45%（原 30%）——减伤本身是全场最强的杠杆，
+      // 但它必须真的能换来站桩时间，否则就是个负收益陷阱（实测见 sim-sustain.js）
+      const guardCap = g.awake === 'guard' ? 0.60 : 0.45;
+      dr += Math.min(guardCap * 100, nGuard * 6);
     }
     g.res.dr = Math.min(0.6, dr / 100); g.res.thorns = thorns;
     g.up.xpMult = (1 + xpPct / 100);
@@ -1627,8 +1702,10 @@
     g.res.comboMax = (mc0.combo || 0) > 0 ? TUNE.comboMax + u.comboMax : 0;
     if (!g.res.comboMax) g.res.combo = 0;
     const shieldGrow = 1 + (g.level - 1) * 0.16;   // 护盾上限随等级成长，不再是死数 40
-    g.res.shieldMax = (mc0.shield || 0) > 0 ? Math.round(TUNE.shieldMax * (1 + u.shieldBonus) * shieldGrow * ((g.perkFx && g.perkFx.shieldMul) || 1)) : 0;
-    if (g.syn.has('summonShield') && g.res.shieldMax > 0) g.res.shieldMax *= 1.6;   // 共生
+    // shieldMaxBase：本件以外的所有来源（等级/天赋/协同）算出的基准，EXEC.shield 每次按基准重算，不再覆盖掉成长
+    g.res.shieldMaxBase = (mc0.shield || 0) > 0 ? Math.round(TUNE.shieldMax * (1 + u.shieldBonus) * shieldGrow * ((g.perkFx && g.perkFx.shieldMul) || 1)) : 0;
+    if (g.syn.has('summonShield') && g.res.shieldMaxBase > 0) g.res.shieldMaxBase = Math.round(g.res.shieldMaxBase * 1.6);   // 共生
+    g.res.shieldMax = g.res.shieldMaxBase;
     if (!g.res.shieldMax) g.res.shield = 0;
     return p;
   }
@@ -1834,8 +1911,11 @@
     // 技能名飘字：让玩家明确看到「技能放出来了」，而不是以为只有普攻
     pushFx(g, { t: 'text', x: p.x, y: p.y - 34, txt: sk.name, color: '#cfe8ff', life: 0.65, max: 0.65, big: true });
 
+    // 多段挥砍的技能把伤害排到各自出手帧，命中统计改由 swingCaster 汇总
+    let defer = null;
+
     if (sk.id === 'dash') {
-      // 短剑·突进：朝目标冲刺，目标越远冲得越远（用来够普攻够不到的怪）
+      // 短剑·突进：位移类，0 次挥砍（不附带伤害）。朝目标冲刺，目标越远冲得越远，用来够普攻够不到的怪
       const ox = p.x, oy = p.y;
       const need = dist(near, p) - p.range * 0.55;
       const step = Math.max(sk.dist, Math.min(need, p.range * 1.6));
@@ -1851,15 +1931,35 @@
       pushFx(g, { t: 'ring', x: ox, y: oy, color: '#cfe8ff', life: 0.24, max: 0.24, r: 22 });
       pushFx(g, { t: 'spark', x: ox, y: oy, ang: p.face + Math.PI, r: 2, color: '#cfe8ff', life: 0.16, max: 0.16 });
     } else if (sk.id === 'flurry') {
-      // 短剑·连斩：三刀按动作节奏依次出现（一撩 → 一扫 → 正面直刺），不再同帧糊成一团
-      if (near.hp > 0) dealDamage(g, near, dmg * sk.mult, { crit: isCrit });
-      const dd = dist(near, p);
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face - 0.62, dist: dd, variant: 1, life: 0.15, max: 0.15 });
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + 0.62, dist: dd * 0.94, variant: 2, life: 0.16, max: 0.16, delay: 0.09 });
-      pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face, dist: dd * 1.04, variant: 0, life: 0.18, max: 0.18, big: true, delay: 0.19 });
-      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face, r: 2.5, color: '#eaf6ff', life: 0.18, max: 0.18 });
-      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face + 0.5, r: 2.2, color: '#eaf6ff', life: 0.18, max: 0.18, delay: 0.09 });
-      pushFx(g, { t: 'spark', x: near.x, y: near.y, ang: p.face - 0.4, r: 2.6, color: '#ffffff', life: 0.2, max: 0.2, delay: 0.19 });
+      // 短剑·连斩：挥 3 下（一撩 → 一扫 → 正面直刺）。出手时刻取 flurry 动作的 hit 标记，
+      // 刀光、火花、伤害排在同一帧；总倍率仍是 240%，拆成每刀 80%。
+      const H = swingTimes('flurry');
+      const per = dmg * sk.mult / H.length;
+      const SHAPE = [[1, -0.62], [2, 0.62], [0, 0]];   // [刀光形态, 相对朝向偏角]
+      defer = swingCaster(g, H, sk.name, g.skillStats ? g.skillStats[sk.id] : null);
+      for (let i = 0; i < H.length; i++) {
+        const vi = SHAPE[i % SHAPE.length][0], off = SHAPE[i % SHAPE.length][1];
+        const last = (i === H.length - 1);
+        defer(H[i], function () {
+          // 目标已死就转到最近的敌人，别让后面的刀凭空砍空
+          let t2 = (near && near.hp > 0 && g.enemies.indexOf(near) >= 0) ? near : null;
+          if (!t2) {
+            let bd = 1e9;
+            for (const e of g.enemies) {
+              if (!e || e.hp <= 0) continue;
+              const d2 = dist(e, p);
+              if (d2 < bd) { bd = d2; t2 = e; }
+            }
+          }
+          if (!t2 || dist(t2, p) > sR + t2.r) return;
+          dealDamage(g, t2, per, { crit: isCrit });
+          const dd = dist(t2, p);
+          pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + off, dist: dd, variant: vi,
+                      big: last, life: 0.15 + i * 0.01, max: 0.15 + i * 0.01 });
+          pushFx(g, { t: 'spark', x: t2.x, y: t2.y, ang: p.face + off, r: 2.2 + (i % 2) * 0.4,
+                      color: last ? '#ffffff' : '#eaf6ff', life: 0.18, max: 0.18 });
+        });
+      }
     } else if (sk.id === 'blink') {
       // 短剑·后跃：向远离目标方向闪身，脱离包围
       const a = Math.atan2(near.y - p.y, near.x - p.x);
@@ -1909,25 +2009,29 @@
       pushFx(g, { t: 'ring', x: near.x, y: near.y, color: '#7dff9b', life: 0.3, max: 0.3, r: near.r * 2.4 });
       pushFx(g, { t: 'text', x: near.x, y: near.y - near.r - 6, txt: '中毒', color: '#7dff9b', life: 0.8, max: 0.8 });
     } else if (sk.id === 'storm') {
-      // 匕首·千刃：周围一圈多段伤害
+      // 短剑·剑舞 / 匕首·千刃：旋身一圈挥 sk.hits 下，每刀落在 bladeDance 标了 hit 的那一帧。
+      // 判定仍是环身（每刀打范围内全部敌人），只是结算分散到 4 个出手帧，
+      // 于是每刀各有一条刀光和飘字，旋身的后半圈也不再空着。
       const _rad = selfRadius(p, sk);
-      for (const e of g.enemies.slice()) {
-        if (!e || e.hp <= 0) continue;
-        if (dist(e, p) > _rad + e.r) continue;
-        for (let i = 0; i < sk.hits; i++) { if (e.hp > 0) dealDamage(g, e, dmg * sk.mult, { crit: false, silent: i > 0 }); }
-      }
+      const H = swingTimes('bladeDance', sk.hits);
+      defer = swingCaster(g, H, sk.name, g.skillStats ? g.skillStats[sk.id] : null);
       // 旋转气流（螺旋旋臂）+ 双层冲击环，突出「旋斩」感
       pushFx(g, { t: 'whirl', x: p.x, y: p.y, r: sk.radius, life: 0.38, max: 0.38 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#b8ffcf', life: 0.32, max: 0.32, r: sk.radius });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e6fffa', life: 0.5, max: 0.5, r: sk.radius * 1.12 });
-      // 四道错落刀光：跟着旋身节奏依次出现（角度偏移 + 半径交替 + 形态轮换）
-      for (let i = 0; i < 4; i++) {
-        pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: p.face + i * 1.571 + 0.32, dist: sk.radius * (0.72 + (i % 2) * 0.14), variant: i % 3, big: true, life: 0.17 + i * 0.025, max: 0.17 + i * 0.025, delay: i * 0.085 });
-      }
-      // 外圈飞散火花（同样错开）
-      for (let i = 0; i < 6; i++) {
-        const aa = p.face + i * 1.047;
-        pushFx(g, { t: 'spark', x: p.x + Math.cos(aa) * sk.radius * 0.82, y: p.y + Math.sin(aa) * sk.radius * 0.82, ang: aa, r: 1.8, color: '#b8ffcf', life: 0.2, max: 0.2, delay: i * 0.045 });
+      for (let i = 0; i < H.length; i++) {
+        defer(H[i], function () {
+          const aa = p.face + i * 1.571 + 0.32;   // 落刀瞬间的朝向，四刀才真的跟着身转
+          for (const e of g.enemies.slice()) {
+            if (!e || e.hp <= 0) continue;
+            if (dist(e, p) > _rad + e.r) continue;
+            dealDamage(g, e, dmg * sk.mult, { crit: false });
+          }
+          pushFx(g, { t: 'slash', x: p.x, y: p.y, ang: aa, dist: _rad * (0.78 + (i % 2) * 0.12),
+                      variant: i % 3, big: true, life: 0.18, max: 0.18 });
+          pushFx(g, { t: 'spark', x: p.x + Math.cos(aa) * _rad * 0.82, y: p.y + Math.sin(aa) * _rad * 0.82,
+                      ang: aa, r: 2, color: '#e6fffa', life: 0.2, max: 0.2 });
+        });
       }
     } else if (sk.id === 'pierce') {
       // 长枪·贯穿：沿朝向一条直线
@@ -2117,11 +2221,12 @@
       for (let i = 0; i < 8; i++) pushFx(g, { t: 'dagger', x: p.x, y: p.y, ang: i * 0.785, dist: sk.radius * 0.9, life: 0.26, max: 0.26 });
       pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#a8ffd0', life: 0.34, max: 0.34, r: sk.radius });
     }
-    if (g.skillStats && g._dmgN != null) {
+    if (g.skillStats && g._dmgN != null && !defer) {
+      // 多段技能（defer）的命中数由 swingCaster 在最后一刀汇总，这里不重复计
       const _st = g.skillStats[sk.id];
       if (_st) { _st.hits += g._dmgN; if (g._dmgN === 0) _st.zero++; }
-      g._dmgN = null;
     }
+    g._dmgN = null;   // 延后段由 swingCaster 逐刀临时接管，不依赖这里的窗口
     g._curSrc = null;   // 技能归因窗口结束
   }
 
@@ -2356,16 +2461,16 @@
       seed: seed >>> 0, rng: mulberry32(seed >>> 0),
       time: 0, depth: 1, kills: 0, killsNeed: 24,
       level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
-      gear: { weapon: { slot: 'weapon', base: '生锈短剑', icon: '🗡', img: 'w01', fx: 'thrust', rarity: 0, name: '新手短剑', rname: '普通', color: '#9a9aa6', mech: null, trigger: 'onHit', form: null, weapon: 'slash', unique: null, uname: null, setId: null, setName: null, curse: null, power: 1, main: { stat: 'atk', v: 6 }, affixes: [] }, armor: null, ring: null, boots: null },
+      gear: { weapon: null, armor: null, ring: null, boots: null },
       pool: { weapon: [], armor: [], ring: [], boots: [] },
       up: { atk: 0, hp: 0, crit: 0, critdmg: 0, aspeed: 0, speed: 0, range: 0, comboMax: 0, shieldBonus: 0, mechBonus: {}, atkMult: 1, hpMult: 1, master: null, sweep: false, whirl: false },
       player: {
         face: -Math.PI / 2, x: 0, y: 0, hp: 100, maxHp: 100, atk: 6, crit: 5, critdmg: 150, speed: 118,
         atkInterval: 0.62, atkCd: 0, range: 78, r: 14, flash: 0, atkAnim: 0 },
-      res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0 },
+      res: { combo: 0, comboMax: 0, shield: 0, shieldMax: 0, shieldMaxBase: 0, guardBank: 0 },
       syn: new Set(), awake: null, shake: 0, hitstop: 0, flash: 0, stageTime: 0, enrage: 0,
       input: { dx: 0, dy: 0, active: false }, swiftT: 0, guardUsed: false,
-      enemies: [], drops: [], mines: [], summons: [], fx: [], eproj: [],
+      enemies: [], drops: [], mines: [], summons: [], fx: [], eproj: [], sched: [],
       spawnTimer: 0.4, tickTimer: 0,
       paused: false, stageReady: false, pendingUpgrade: null, bossActive: false, noFx: false, pendingChoices: 0, pendMode: null,
       choices: null, choosing: false,
@@ -2373,6 +2478,18 @@
       bonds: [], mechCounts: {}, mechLv: {}, log: [],   // mechLv：机制层级（1~5），特效独立成长，不再附在装备上
       perk: null, perkFx: null, perkPending: true, perkChoices: null
     };
+    // 开局武器：每局从 8 种基础武器里随机一把（普通品质、无词条），
+    // 攻击流派/技能组随武器而定——开局打法不再固定
+    {
+      const wpool = BASES.filter(b => b.slot === 'weapon');
+      const wb = wpool[Math.floor(g.rng() * wpool.length)];
+      g.gear.weapon = {
+        slot: 'weapon', base: wb.name, icon: wb.icon, img: wb.img || null, fx: wb.fx || null, tag: wb.tag || null,
+        rarity: 0, name: wb.name, rname: RARITY[0].name, color: RARITY[0].color,
+        mech: null, trigger: 'onHit', form: null, weapon: weaponBuildOf(wb), wmod: null, mods: [],
+        unique: null, uname: null, setId: null, setName: null, curse: null, power: 1
+      };
+    }
     recalc(g);
     g.player.hp = g.player.maxHp;
     // 开局先选特性（三选一），选完再进入首个装备三选一
@@ -2535,6 +2652,16 @@
       dt *= 0.16;
     }
     g.time += dt;
+
+    /* --- 排程到出手帧的多段命中（技能的每一刀在自己的那帧结算，顿帧时一起放慢） --- */
+    if (g.sched && g.sched.length) {
+      for (let i = 0; i < g.sched.length; ) {
+        const s = g.sched[i];
+        if (s.at > g.time) { i++; continue; }
+        g.sched.splice(i, 1);
+        s.fn();
+      }
+    }
 
     /* --- 刷怪 --- */
     g.spawnTimer -= dt;
@@ -3312,10 +3439,18 @@
 
   /* 每秒治疗封顶：后期吸血量随 DPS 线性增长，不加限制时承伤永远追不上回复。
      超出秒上限的部分直接作废（并计入 healCut 账目，便于复查封顶强度）。 */
+  /* 续航总等级：sustain 类机制的等级之和（至少 1）。秒疗与秒盾上限都按它放宽，
+     这样"投资续航"有边际收益，但天花板仍然可控。 */
+  function sustainLv(g) {
+    let t = 0; const lv = g.mechLv || {};
+    for (const k in lv) if (MECH_CLASS[k] === 'sustain') t += lv[k];
+    return Math.max(1, t);
+  }
+
   function healPlayer(g, amt, src) {
     const p = g.player, out = { got: 0, over: 0 };
     if (!p || !(amt > 0)) return out;
-    const cap = p.maxHp * TUNE.healRateCap;
+    const cap = p.maxHp * TUNE.healRateCap * (1 + (TUNE.healRateStack || 0) * (sustainLv(g) - 1));
     if (cap > 0) {
       const sec = Math.floor(g.time);
       if (g._healSec !== sec) { g._healSec = sec; g._healAcc = 0; }
@@ -3383,8 +3518,23 @@
     // 减伤
     if (r.dr > 0) {
       const nd = Math.max(1, Math.round(dmg * (1 - r.dr)));
-      recSurv(g, 'blocked', '减伤', dmg - nd);
+      const saved = dmg - nd;
+      recSurv(g, 'blocked', '减伤', saved);
       dmg = nd;
+      /* 铁壁·蓄能：挡掉的伤害不再凭空消失，攒够最大生命的 25% 就兑现成一次回血。
+         这是"扛"与"回"之间的桥——让纯减伤也变成可感知的续航，而不是只换个数字。
+         走 healPlayer，因此照样吃秒疗封顶，不会额外开出无上限的口子。 */
+      if (saved > 0 && (g.mechCounts.guard || 0) > 0) {
+        r.guardBank = (r.guardBank || 0) + saved;
+        const need = Math.max(1, Math.round(p.maxHp * TUNE.guardBankNeed));
+        if (r.guardBank >= need) {
+          r.guardBank -= need;
+          const got = healPlayer(g, Math.round(p.maxHp * TUNE.guardBankHeal), '铁壁·蓄能').got;
+          pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#7ec8ff', life: 0.5, max: 0.5, r: 82 });
+          pushFx(g, { t: 'text', x: p.x - 18, y: p.y - 54, txt: got > 0 ? '蓄能 +' + Math.round(got) : '蓄能·封顶', color: '#7ec8ff', life: 1, max: 1, crit: true });
+          if (!g.noFx) g.shake = Math.min(9, (g.shake || 0) + 2);
+        }
+      }
     }
     // 护盾先吃
     if (r.shield > 0) {
@@ -3410,13 +3560,21 @@
       p.hp -= dmg; p.flash = 0.16;
       g.res.lastHitT = g.time;
       recSurv(g, 'taken', from, dmg);
-      // 荆棘：反弹伤害给周围敌人
+      // 荆棘：反弹伤害给周围敌人（血越少扎得越狠，反弹掉的血按比例回收）
       if (g.res.thornsPct > 0) {
-        const back = Math.max(1, Math.round(dmg * g.res.thornsPct));
+        const lost = 1 - Math.max(0, p.hp) / Math.max(1, p.maxHp);       // 0=满血 → 1=空血
+        const back = Math.max(1, Math.round(dmg * g.res.thornsPct * (1 + lost)));
+        let reflected = 0;
         for (const e of g.enemies.slice()) {
-          if (e && e.hp > 0 && dist(e, p) <= 80) dealDamage(g, e, back, { src: '荆棘反伤' });
+          if (e && e.hp > 0 && dist(e, p) <= 80) {
+            const hb = e.hp;
+            dealDamage(g, e, back, { src: '荆棘反伤' });
+            reflected += Math.max(0, hb - e.hp);
+          }
         }
+        const leeched = healPlayer(g, Math.round(reflected * (g.res.thornsLeech || 0.15)), '荆棘·汲取').got;
         pushFx(g, { t: 'ring', x: p.x, y: p.y, color: '#e0a05c', life: 0.28, max: 0.28, r: 80 });
+        if (leeched > 0) pushFx(g, { t: 'text', x: p.x + 16, y: p.y - 46, txt: '+' + Math.round(leeched), color: '#e0a05c', life: 0.8, max: 0.8 });
       }
       pushFx(g, { t: 'text', x: p.x, y: p.y - 22, txt: '-' + Math.round(dmg), color: '#ff6b6b', life: 0.8, max: 0.8 });
       // 反伤：对攻击者周围造成伤害

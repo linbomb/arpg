@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深渊打宝 · 攻击动画预览台</title>
+<style>
+  * { box-sizing: border-box; }
+  html,body { margin:0; height:100%; background:#0b0b12; color:#d8d8e2; font:14px/1.5 system-ui,"Noto Sans CJK SC",sans-serif; overflow:hidden; }
+  #wrap { display:flex; height:100%; }
+  #side { width:318px; flex:none; border-right:1px solid #26263a; overflow:auto; padding:10px 12px 40px; background:#0f0f18; }
+  #stage { flex:1; position:relative; display:flex; align-items:center; justify-content:center; background:#07070c; min-width:0; }
+  #one { height:100%; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  #one iframe { border:0; display:block; background:#000; flex:none; box-shadow:0 0 0 1px #26263a; }
+  #wall { display:none; width:100%; height:100%; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(2,1fr); gap:10px; padding:12px; }
+  .tile { display:flex; flex-direction:column; min-height:0; min-width:0; border:1px solid #26263a; border-radius:10px; overflow:hidden; background:#000; cursor:pointer; }
+  .tile:hover { border-color:#ffd479; }
+  .tile iframe { flex:1; width:100%; border:0; display:block; min-height:0; }
+  .tile .lb { padding:5px 9px; font-size:12.5px; background:#141422; color:#a9a9c0; display:flex; gap:6px; align-items:center; }
+  .tile .lb b { color:#ffd479; }
+
+  h1 { font-size:15px; margin:6px 0 2px; color:#ffd479; }
+  .sub { font-size:11.5px; color:#7d7d92; margin-bottom:10px; }
+  .bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:8px 0 12px; }
+  button { background:#1c1c2c; color:#d8d8e2; border:1px solid #33334d; border-radius:8px; padding:7px 10px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:#6a6a95; }
+  button.on { background:#3a2f10; border-color:#ffd479; color:#ffd479; font-weight:700; }
+  .grp { margin:0 0 10px; border:1px solid #22223a; border-radius:10px; overflow:hidden; }
+  .wname { display:flex; align-items:center; gap:7px; padding:7px 9px; cursor:pointer; background:#141422; font-size:13.5px; }
+  .wname:hover { background:#1b1b2e; }
+  .wname .ico { font-size:17px; }
+  .wname .tag { margin-left:auto; font-size:10.5px; color:#8ab4ff; background:#16213c; padding:1px 6px; border-radius:20px; }
+  .wname.act { background:#3a2f10; color:#ffd479; }
+  .sk { display:flex; align-items:center; gap:6px; padding:5px 9px 5px 26px; cursor:pointer; font-size:12.5px; color:#a9a9c0; border-top:1px solid #1a1a28; }
+  .sk:hover { background:#1b1b2e; color:#e6e6f5; }
+  .sk.act { background:#2d2408; color:#ffd479; font-weight:700; }
+  .sk .t3 { font-size:10px; color:#6ce0a0; }
+  .sk .cd { margin-left:auto; font-size:10.5px; color:#6a6a85; }
+  #cap { position:absolute; left:0; right:0; bottom:0; padding:9px 14px; background:linear-gradient(transparent,rgba(0,0,0,.86)); font-size:13px; pointer-events:none; }
+  #cap b { color:#ffd479; }
+  #err { position:fixed; inset:0; display:none; place-items:center; background:#0b0b12; padding:30px; text-align:center; line-height:1.9; z-index:9; }
+  .lbl { font-size:11px; color:#7d7d92; }
+  input[type=range] { width:120px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="side">
+    <h1>攻击动画预览台</h1>
+    <div class="sub">真实游戏渲染层，非仿制。点武器看普攻，点技能看施法。←/→ 切换，空格暂停巡演。</div>
+    <div class="bar">
+      <button id="m1" class="on">单舞台</button>
+      <button id="m2">六流派对比墙</button>
+    </div>
+    <div class="bar">
+      <button id="tour">▶ 自动巡演</button>
+      <button id="prev">◀</button>
+      <button id="next">▶</button>
+    </div>
+    <div class="bar">
+      <span class="lbl">放大</span>
+      <button class="zm" data-z="1">1×</button>
+      <button class="zm on" data-z="2">2×</button>
+      <button class="zm" data-z="3">3×</button>
+    </div>
+    <div class="bar">
+      <span class="lbl">速度</span>
+      <input id="rate" type="range" min="0.15" max="1" step="0.05" value="1">
+      <span id="ratev" class="lbl">1.00×</span>
+      <button id="again">重开一局</button>
+    </div>
+    <div id="list"></div>
+  </div>
+  <div id="stage">
+    <div id="one"></div>
+    <div id="wall"></div>
+    <div id="cap">载入中…</div>
+  </div>
+</div>
+<div id="err"></div>
+
+<!-- ↓↓↓ 这段代码会被塞进 index.html 的内联脚本尾部，因此能读到 g / E / DATA 等私有变量 ↓↓↓ -->
+<script type="text/plain" id="drv">
+;(function () {
+  if (typeof g === 'undefined' || typeof DATA === 'undefined') return;
+  const AE = window.ArpgEngine;
+  const CFG = window.__PVCFG || {};
+
+  /* 慢放：改写 ArpgEngine.step 的 dt（E 与 AE 是同一个对象，调用点每次现取属性） */
+  let rate = 1;
+  const origStep = AE.step;
+  AE.step = function (gg, dt) { return origStep(gg, dt * rate); };
+
+  const BASES = DATA.BASES.filter(b => b.slot === 'weapon');
+  const sel = { base: BASES[0].name, skill: null };
+  let tpl = null;   // 敌人对象模板（引擎首批怪出现时抄一份，之后可自造木桩）
+
+  function styleOf(b) {
+    const k = E.WEAPON_KIND[b.img];
+    if (k === 'staff') return 'meteor';
+    if (k === 'bow') return 'swordRain';
+    if (k === 'gun') return 'dagger';
+    if (k === 'throw') return 'lightning';
+    if (b.fx === 'heavy') return 'whirl';
+    return 'slash';
+  }
+  function skillsOf(name) { return DATA.WEAPON_SKILL[name] || DATA.WEAPON_SKILL['短剑']; }
+
+  function setWeapon(name) {
+    const b = BASES.find(x => x.name === name);
+    if (!b) return null;
+    g.gear.weapon = {
+      slot: 'weapon', base: b.name, icon: b.icon, img: b.img || null, fx: b.fx || null, tag: b.tag || null,
+      rarity: 0, name: b.name, rname: DATA.RARITY[0].name, color: DATA.RARITY[0].color,
+      mech: null, trigger: 'onHit', form: null, weapon: styleOf(b), wmod: null, mods: [],
+      unique: null, uname: null, setId: null, setName: null, curse: null, power: 1
+    };
+    E.recalc(g);
+    g.player.hp = g.player.maxHp;
+    g.player.atkCd = 0;
+    const cd = g.player.skCd || (g.player.skCd = {});
+    for (const s in cd) delete cd[s];
+    sel.base = b.name; sel.skill = null;
+    return b;
+  }
+  function setSkill(id) { sel.skill = id || null; }
+
+  /* 每帧维护：不死、不结算、不升级，只把怪当木桩摆好 */
+  let kick = 0;
+  function mkDummy(p) {
+    const e = Object.assign({}, tpl);
+    e.hp = e.maxHp = 1e6; e.x = p.x + 400; e.y = p.y; e.vx = e.vy = 0;
+    e.flash = 0; e.slow = 0; e.curse = null; e.knock = 0; e.hitT = 0; e.cd = 0;
+    // 木桩不许动、不许打：预览台只看玩家的动作，怪物出手会变成噪音
+    e.spawn = 0; e.dead = false; e.aggro = false; e._rush = false; e.speed = 0;
+    e.ai = null; e.blast = 0; e.shootR = 0; e.keep = 0;
+    e._pv = true;
+    return e;
+  }
+  function maintain() {
+    if (!g) return;
+    g.paused = false; g.over = false; g.win = false; g.overReason = '';
+    g.choosing = false; g.pendingChoices = 0; g.guardUsed = false;
+    g.stageReady = false; g.bossActive = false; g.kills = 0; g.killsNeed = 1e9;
+    const p = g.player;
+    p.hp = p.maxHp;
+    p.skLock = 0;
+    // 预览台里窗口可能很小（甚至 0×0），放宽"视野内"判定，保证木桩始终算看得见
+    g.view = { hw: 4000, up: 4000, down: 4000 };
+
+    // 木桩模板：抄引擎自己刷出来的怪，字段最全；还没有就让引擎下一步立刻刷一波
+    if (!tpl) {
+      if (g.enemies.length) { tpl = Object.assign({}, g.enemies[0]); g.depth = 1; }
+      else {
+        g.depth = 1; g.spawnTimer = 0;
+        if (++kick === 30) { try { E.nextStage(g); } catch (e) {} g.depth = 1; g.spawnTimer = 0; }
+        return;
+      }
+    }
+    g.spawnTimer = 999;   // 模板到手后就不再让引擎刷怪，否则木桩里会混进真怪
+
+    const list = skillsOf(sel.base);
+    const sk = sel.skill ? list.find(s => s.id === sel.skill) : null;
+    const needSelf = !!(sk && sk.self);
+    const needFar = !!(sk && (sk.rmul || 1) >= 1.8 && sel.skill);
+    const want = needSelf ? 3 : needFar ? 1 : 2;
+    // 木桩对象要留着（命中闪白/受击状态有连续性），只在数量或来源不对时重建
+    if (g.enemies.length !== want || !g.enemies.every(e => e._pv)) {
+      g.enemies.length = 0;
+      for (let i = 0; i < want; i++) g.enemies.push(mkDummy(p));
+    }
+
+    const a = p.face, R = p.range;
+    const put = (i, dist, ang) => {
+      const e = g.enemies[i]; if (!e) return;
+      e.x = p.x + Math.cos(ang) * dist; e.y = p.y + Math.sin(ang) * dist;
+      e.hp = e.maxHp = 1e6; e.vx = e.vy = e.knock = 0;
+    };
+    if (needFar) { put(0, R * 1.05 + 4, a); }          // 位移技：引擎要求"刚出射程"（>R 且 ≤1.1R+r），窗口很窄
+    else if (needSelf) { put(0, 26, a); put(1, 26, a + 2.1); put(2, 26, a - 2.1); }
+    else { put(0, R * 0.55, a); put(1, R * 0.8, a + 0.5); }
+
+    // 只让选中的技能处于可释放状态（不选则只播普攻）
+    const cd = p.skCd || (p.skCd = {});
+    for (const s of list) cd[s.id] = (s.id === sel.skill) ? -1 : g.time + 9999;
+  }
+
+  const origLoop = window.loop;
+  if (typeof origLoop === 'function') {
+    window.loop = function (t) { try { maintain(); } catch (e) {} return origLoop(t); };
+  }
+
+  window.__PV = {
+    setWeapon, setSkill, maintain,
+    tick(n) { for (let i = 0; i < (n || 60); i++) { maintain(); origStep(g, (1 / 60) * rate); } return window.__PV.info(); },
+    /* 截一帧：直接调用游戏自己的 draw()，返回 PNG（用于核对渲染，不影响正常播放） */
+    shot(w, h, d) {
+      const pw = W, ph = H, pd = DPR;
+      W = w; H = h; DPR = d || 1;
+      cv.width = w * DPR; cv.height = h * DPR; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      syncView();
+      cam.x = g.player.x; cam.y = g.player.y - CAM_UP;
+      draw();
+      const url = cv.toDataURL('image/png');
+      W = pw; H = ph; DPR = pd;
+      return url;
+    },
+    /* 画布像素比：放大预览时内嵌视口变小，需要把 backing store 提上去才不糊 */
+    setDpr(d) { DPR = Math.min(3, Math.max(1, d || 1)); if (typeof resize === 'function') resize(); },
+    rate(v) { rate = v; },
+    info() { return { weapon: g && g.weapon, time: g && g.time, en: g && g.enemies.length, fx: g && g.fx.length, base: sel.base, skill: sel.skill, cur: g && g._curSkill, anim: g && +(g.player.atkAnim || 0).toFixed(2), casts: Object.keys(g && g.skillStats || {}).length }; },
+    names: BASES.map(b => b.name),
+    skills: (n) => skillsOf(n),
+    styleOf: (n) => { const b = BASES.find(x => x.name === n); return b ? styleOf(b) : ''; }
+  };
+
+  if (CFG.base) { setWeapon(CFG.base); setSkill(CFG.skill || null); try { maintain(); } catch (e) {} }
+})();
+</script>
+
+<script>
+const cap = document.getElementById('cap');
+const errBox = document.getElementById('err');
+const STYLECN = { slash: '挥砍', whirl: '旋身', meteor: '施法', swordRain: '射击', dagger: '快刺', lightning: '投掷' };
+const WALL = [ { base: '骑士长剑' }, { base: '巨剑' }, { base: '水晶法杖' }, { base: '长弓' }, { base: '燧发火枪' }, { base: '投掷飞刀' } ];
+let htmlCache = null, win = null, seq = [], qi = 0, touring = false, tourTimer = 0, mode = 'one';
+const frames = [];   // { el, win, cfg }
+
+function fail(msg) { errBox.style.display = 'grid'; errBox.innerHTML = msg; }
+
+async function getDoc() {
+  if (htmlCache) return htmlCache;
+  const html = await (await fetch('index.html', { cache: 'no-store' })).text();
+  const end = html.lastIndexOf('</scr' + 'ipt>');
+  if (end < 0) throw new Error('没能定位到 index.html 的内联脚本，可能页面结构变了。');
+  // srcdoc 文档的相对路径会解析到 about:srcdoc，必须显式给出基准，否则 engine.js / unit_icons.js 加载不到
+  const baseHref = location.href.replace(/[^/]*$/, '');
+  htmlCache = html.replace(/<head([^>]*)>/i, '<head$1><base href="' + baseHref + '">');
+  return htmlCache;
+}
+function buildDoc(cfg) {
+  const html = htmlCache, end = html.lastIndexOf('</scr' + 'ipt>');
+  const drv = document.getElementById('drv').textContent;
+  return html.slice(0, end) + '\nwindow.__PVCFG = ' + JSON.stringify(cfg || {}) + ';\n' + drv + '\n' + html.slice(end);
+}
+async function spawn(host, cfg, onReady) {
+  await getDoc();
+  const f = document.createElement('iframe');
+  host.appendChild(f);
+  f.srcdoc = buildDoc(cfg);
+  const rec = { el: f, win: null, cfg: cfg || {} };
+  frames.push(rec);
+  f.onload = () => {
+    let n = 0;
+    (function poll() {
+      const w = f.contentWindow;
+      if (w && w.__PV) { rec.win = w; if (onReady) onReady(w); return; }
+      if (n++ > 40) { fail('游戏脚本没能启动。<br>可能 index.html 报错，或内部变量名（g / DATA / loop）有变动。'); return; }
+      setTimeout(poll, 150);
+    })();
+  };
+  return rec;
+}
+
+async function startOne() {
+  document.getElementById('one').style.display = 'flex';
+  document.getElementById('wall').style.display = 'none';
+  cap.style.display = '';
+  if (!frames.length || frames[0].cfg.__main !== true) {
+    document.getElementById('one').innerHTML = '';
+    frames.length = 0;
+    cap.innerHTML = '正在载入游戏渲染层…';
+    await spawn(document.getElementById('one'), { __main: true }, (w) => { win = w; build(); layout(); });
+  } else { win = frames[0].win; layout(); }
+}
+async function startWall() {
+  document.getElementById('one').style.display = 'none';
+  cap.style.display = 'none';
+  const wall = document.getElementById('wall');
+  wall.style.display = 'grid';
+  if (wall.dataset.built) return;
+  wall.dataset.built = '1';
+  cap.innerHTML = '正在载入 6 个渲染层…';
+  for (const it of WALL) {
+    const tile = document.createElement('div'); tile.className = 'tile';
+    const lb = document.createElement('div'); lb.className = 'lb';
+    wall.appendChild(tile); tile.appendChild(lb);
+    const rec = await spawn(tile, { base: it.base }, (w) => {
+      lb.innerHTML = '<b>' + it.base + '</b><span>' + (STYLECN[w.__PV.styleOf(it.base)] || '') + ' · 普攻循环</span>';
+    });
+    tile.appendChild(rec.el);
+    tile.onclick = () => { setMode('one'); const i = seq.findIndex(s => s.base === it.base && !s.skill); if (i >= 0) pick(i); };
+  }
+}
+function setMode(m) {
+  mode = m;
+  document.getElementById('m1').classList.toggle('on', m === 'one');
+  document.getElementById('m2').classList.toggle('on', m === 'wall');
+  if (m === 'one') startOne(); else startWall();
+}
+
+/* 单舞台：竖屏 9:16 视口（游戏本身就是竖屏设计）；放大 = 缩小内嵌视口 + 提高画布像素比，放大后不糊 */
+let zoom = 2;
+function layout() {
+  if (mode !== 'one') return;
+  const st = document.getElementById('stage'), f = frames[0] && frames[0].el;
+  if (!f) return;
+  let hd = Math.max(320, st.clientHeight - 8), wd = Math.round(hd * 9 / 16);
+  const maxW = Math.max(180, st.clientWidth - 8);
+  if (wd > maxW) { wd = maxW; hd = Math.round(wd * 16 / 9); }
+  const iw = Math.max(60, Math.round(wd / zoom)), ih = Math.max(107, Math.round(hd / zoom));
+  f.style.width = iw + 'px'; f.style.height = ih + 'px';
+  f.style.transform = zoom === 1 ? 'none' : 'scale(' + zoom + ')';
+  f.style.transformOrigin = 'center center';
+  const w = f.contentWindow;
+  if (w && w.__PV) w.__PV.setDpr(Math.min(3, zoom * (devicePixelRatio || 1)));
+}
+addEventListener('resize', layout);
+document.querySelectorAll('.zm').forEach(b => b.onclick = () => {
+  zoom = +b.dataset.z;
+  document.querySelectorAll('.zm').forEach(x => x.classList.toggle('on', x === b));
+  layout();
+});
+
+function build() {
+  const D = win.ArpgEngine.DATA;
+  const box = document.getElementById('list');
+  box.innerHTML = '';
+  seq = [];
+  D.BASES.filter(b => b.slot === 'weapon').forEach(b => {
+    const grp = document.createElement('div'); grp.className = 'grp';
+    const style = win.__PV.styleOf(b.name);
+    const head = document.createElement('div');
+    head.className = 'wname'; head.dataset.i = seq.length;
+    head.innerHTML = '<span class="ico">' + (b.icon || '⚔') + '</span><span>' + b.name + '</span><span class="tag">普攻 · ' + (STYLECN[style] || style) + '</span>';
+    grp.appendChild(head);
+    seq.push({ base: b.name, skill: null, label: b.name + ' · 普攻', desc: (STYLECN[style] || style) + '流派，攻速/射程由武器决定', hold: 4000 });
+    (D.WEAPON_SKILL[b.name] || D.WEAPON_SKILL['短剑']).forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'sk'; row.dataset.i = seq.length;
+      row.innerHTML = '<span>' + s.name + '</span><span class="t3">' + s.tier + '</span><span class="cd">' + s.cd + 's</span>';
+      row.title = s.desc;
+      grp.appendChild(row);
+      seq.push({ base: b.name, skill: s.id, label: b.name + ' · ' + s.name, desc: s.desc, hold: 5200 });
+    });
+    box.appendChild(grp);
+  });
+  document.querySelectorAll('[data-i]').forEach(el => el.onclick = () => { setMode('one'); pick(+el.dataset.i); });
+  pick(0);
+  touring = true; tourTimer = performance.now();
+  const tb = document.getElementById('tour');
+  tb.classList.add('on'); tb.textContent = '⏸ 暂停巡演';
+}
+
+function pick(i) {
+  if (!win || !win.__PV || !seq[i]) return;
+  qi = i; tourTimer = performance.now();
+  const it = seq[i];
+  win.__PV.setWeapon(it.base);
+  win.__PV.setSkill(it.skill);
+  win.__PV.maintain();
+  document.querySelectorAll('[data-i]').forEach(el => el.classList.toggle('act', +el.dataset.i === i));
+  cap.innerHTML = '<b>' + it.label + '</b>　<span style="color:#9a9ab5">' + it.desc + '</span><br>' +
+    '<span id="capstat" style="font-size:11.5px;color:#6a6a85"></span>';
+  refreshStat();
+}
+/* 木桩要等引擎刷出第一波才有，字幕里的数字得跟着实际状态走 */
+function refreshStat() {
+  const el = document.getElementById('capstat');
+  if (!el || mode !== 'one' || !win || !win.__PV) return;
+  const n = win.__PV.info();
+  el.textContent = '流派 ' + n.weapon + ' · 同屏木桩 ' + n.en + ' · 点击左侧任意条目重播';
+}
+
+document.getElementById('m1').onclick = () => setMode('one');
+document.getElementById('m2').onclick = () => setMode('wall');
+document.getElementById('next').onclick = () => { stopTour(); setMode('one'); pick((qi + 1) % seq.length); };
+document.getElementById('prev').onclick = () => { stopTour(); setMode('one'); pick((qi - 1 + seq.length) % seq.length); };
+function stopTour() { touring = false; const tb = document.getElementById('tour'); tb.classList.remove('on'); tb.textContent = '▶ 自动巡演'; }
+document.getElementById('tour').onclick = (e) => { touring = !touring; e.target.classList.toggle('on', touring); e.target.textContent = touring ? '⏸ 暂停巡演' : '▶ 自动巡演'; tourTimer = performance.now(); };
+document.getElementById('rate').oninput = (e) => { const v = +e.target.value; document.getElementById('ratev').textContent = v.toFixed(2) + '×'; frames.forEach(f => f.win && f.win.__PV.rate(v)); };
+document.getElementById('again').onclick = () => {
+  frames.forEach(f => { if (f.win && typeof f.win.restart === 'function') { f.win.restart(); const c = f.cfg; if (c.base) { f.win.__PV.setWeapon(c.base); f.win.__PV.setSkill(c.skill || null); } } });
+  setTimeout(() => { if (mode === 'one' && win && win.__PV) pick(qi); }, 150);
+};
+
+setInterval(() => {
+  refreshStat();
+  if (!touring || mode !== 'one') return;
+  const now = performance.now();
+  if (now - tourTimer > (seq[qi] ? seq[qi].hold : 4500)) { tourTimer = now; pick((qi + 1) % seq.length); }
+}, 400);
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') document.getElementById('next').click();
+  if (e.key === 'ArrowLeft') document.getElementById('prev').click();
+  if (e.key === ' ') { e.preventDefault(); document.getElementById('tour').click(); }
+});
+
+startOne().catch(e => fail('读取 index.html 失败：' + e.message + '<br>请用 http:// 地址访问本页面（不能用 file:// 双击打开）。'));
+</script>
+</body>
+</html>

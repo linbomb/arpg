@@ -205,7 +205,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#08080a;font-family:
   <button id="cskip">跳过</button>
 </div>
 <div id="overlay"></div>
-<script src="engine.js?v=202612101500"></script>
+<script src="engine.js?v=202612110810"></script>
 <script>
 /* ============================================================
    渲染层：只负责画 + 收输入，所有规则在 engine.js
@@ -325,7 +325,7 @@ const WEAPON_FX = {
   '长枪': { shape:'pierce', trail:'#a8d8ff', hot:'#ffe08a', lunge:12, sx:0.36, sy:0.09, twist:0.05, arc:0.30, tip:16, spin:6.4 }
 };
 const WEAPON_DEFAULT = '短剑';
-// 25 种武器共用 4 套动作，按 fx 取
+// 8 种武器共用 4 套近战动作（+远程表现），按 fx 取
 WEAPON_FX.thrust = WEAPON_FX['短剑']; WEAPON_FX.heavy = WEAPON_FX['战斧'];
 WEAPON_FX.twin = WEAPON_FX['匕首']; WEAPON_FX.pierce = WEAPON_FX['长枪'];
 
@@ -2641,8 +2641,18 @@ function renderChar(){
   h += kv('估算 DPS', dps, '#5ab0ff');
   if (g.res.dr > 0) h += kv('伤害减免', Math.round(g.res.dr * 100) + '%', '#a0a8c0');
   if (g.res.regenPct > 0) h += kv('生命回复', (g.res.regenPct * 100).toFixed(1) + '%/秒', '#6ce0a0');
-  if (g.res.thornsPct > 0) h += kv('伤害反弹', Math.round(g.res.thornsPct * 100) + '%', '#e0a05c');
+  if (g.res.thornsPct > 0) h += kv('伤害反弹', Math.round(g.res.thornsPct * 100) + '%（血越少越强，最高 ×2）', '#e0a05c');
+  if (g.res.thornsLeech > 0) h += kv('反弹汲取', Math.round(g.res.thornsLeech * 100) + '% 转生命', '#e0a05c');
+  if ((g.mechCounts && g.mechCounts.guard) > 0) {
+    const need = Math.max(1, Math.round(p.maxHp * DATA.TUNE.guardBankNeed));
+    h += kv('铁壁蓄能', Math.round(g.res.guardBank || 0) + ' / ' + need, '#7ec8ff');
+  }
   if (g.res.shieldMax > 0) h += kv('护盾上限', Math.round(g.res.shieldMax), '#8ab4ff');
+  {
+    const lvN = (() => { let t = 0; const C = DATA.MECH_CLASS, m = g.mechLv || {}; for (const k in m) if (C[k] === 'sustain') t += m[k]; return Math.max(1, t); })();
+    const capSec = p.maxHp * DATA.TUNE.healRateCap * (1 + DATA.TUNE.healRateStack * (lvN - 1));
+    h += kv('回复上限', Math.round(capSec) + ' /秒（续航 ' + lvN + ' 级）', '#6ce0a0');
+  }
   if (g.res.comboMax > 0) h += kv('连击上限', g.res.comboMax, '#ffd75c');
   h += `</div>`;
 

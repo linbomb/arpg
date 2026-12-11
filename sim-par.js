@@ -24,6 +24,7 @@ if (!isMainThread) {
   parentPort.postMessage({ ready: true });
 } else {
   const { MODES, summarize, report, parseArgs } = require('./sim.js');
+  const { dtLabel } = require('./baseline.js');
   const T = require('./engine.js').DATA.TUNE;
 
   const opt = parseArgs(process.argv.slice(2));
@@ -47,7 +48,7 @@ if (!isMainThread) {
   const total = tasks.length;
 
   function finish() {
-    console.log(`模拟 ${opt.N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限 · 步长 ${opt.dt.toFixed(4)}s${opt.fast ? '（快速模式）' : ''} · ${JOBS} 并发`);
+    console.log(`模拟 ${opt.N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限 · 步长 ${dtLabel(opt.dt)}s${opt.fast ? '（快速模式）' : ''} · ${JOBS} 并发`);
     const res = {}, runs = {};
     let failed = 0;
     for (const m of modes) {
@@ -58,7 +59,7 @@ if (!isMainThread) {
       res[m.k] = summarize(ok, m.label);
     }
     if (failed) console.log(`\n⚠️ ${failed} 局异常被跳过`);
-    report(res, runs, opt, Date.now() - t0);
+    report(res, runs, opt, Date.now() - t0, { failed, runner: 'sim-par.js' });
   }
 
   let doneWorkers = 0;

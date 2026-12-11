@@ -6,12 +6,13 @@
      --fast            步长 0.1，快速迭代用；与真实游戏不同，结果不可用于正式结论
      --seed <偏移>     换一组种子（默认 5），用来检验结论是否只在某组种子上成立
      --json <文件>     导出逐局原始数据
-     --baseline save|check   保存 / 对比基线
-   ============================================================
+     --baseline save|check   保存 / 对比基线（save 覆盖整份基线需 --force）
+     --force           允许覆盖已有基线（仅 --baseline save）
    说明：当前版本装备只来自「每层三选一」（引擎里没有掉落、没有背包池、没有金币），
    所以各策略的差异全部体现在三选一怎么挑；模拟不再模拟换装/卖垃圾/合成。 */
 const E = require('./engine.js');
 const T = E.DATA.TUNE;
+const { dtLabel } = require('./baseline.js');
 
 /* 真实游戏：index.html 主循环 dt = min(0.05, 帧间隔)，60fps 下 ≈ 1/60。
    步长会显著影响结果（实测同一策略通关率随 dt 变化可达 20pp 以上），所以默认必须对齐真实帧率。 */
@@ -441,7 +442,7 @@ function parseArgs(argv) {
   const a = argv.slice();
   const num = a.find(x => /^\d+$/.test(x));
   const N = +(num || 60);
-  const opt = { N, modes: MODES.map(m => m.k), dt: REAL_DT, seed: 5, baseline: null, json: null, fast: false };
+  const opt = { N, modes: MODES.map(m => m.k), dt: REAL_DT, seed: 5, baseline: null, json: null, fast: false, force: false };
   const val = (name) => { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : undefined; };
   const mi = a.indexOf('--mode');
   if (mi >= 0 && a[mi + 1]) {
@@ -463,30 +464,31 @@ function parseArgs(argv) {
   if (bi >= 0) opt.baseline = a[bi + 1] || 'check';
   const jv = val('--json');
   if (jv) opt.json = jv;
+  if (a.indexOf('--force') >= 0) opt.force = true;
   return opt;
 }
 
 /* ---------- 输出 ---------- */
-function report(res, runs, opt, elapsedMs) {
+function report(res, runs, opt, elapsedMs, meta) {
   console.log('\n===== 对比 =====');
   for (const m of MODES) {
     const r = res[m.k];
     if (!r) continue;
     console.log(`${m.label.padEnd(24)} 通关 ${(r.winRate * 100).toFixed(0).padStart(3)}%  深度 ${r.avgDepth.toFixed(1).padStart(5)}  时长 ${(r.avgTime / 60).toFixed(1).padStart(5)} 分钟`);
   }
-  console.log(`耗时 ${(elapsedMs / 1000).toFixed(1)}s · 步长 ${opt.dt.toFixed(4)}s${opt.fast ? '（快速模式，与真实游戏不一致）' : ''}`);
+  console.log(`耗时 ${(elapsedMs / 1000).toFixed(1)}s · 步长 ${dtLabel(opt.dt)}s${opt.fast ? '（快速模式，与真实游戏不一致）' : ''}`);
   if (opt.json) {
     require('fs').writeFileSync(opt.json, JSON.stringify({ opt, res, runs }, null, 1));
     console.log(`逐局数据已导出：${opt.json}`);
   }
-  if (opt.baseline === 'save') require('./baseline.js').save(res, opt);
-  else if (opt.baseline === 'check') require('./baseline.js').check(res, opt);
+  if (opt.baseline === 'save') require('./baseline.js').save(res, opt, meta);
+  else if (opt.baseline === 'check') require('./baseline.js').check(res, opt, meta);
 }
 
 /* ---------- 主 ---------- */
 function main() {
   const opt = parseArgs(process.argv.slice(2));
-  console.log(`模拟 ${opt.N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限 · 步长 ${opt.dt.toFixed(4)}s${opt.fast ? '（快速模式）' : ''}`);
+  console.log(`模拟 ${opt.N} 局/模式 · 每层 ${T.killsPerStage} 杀 · ${T.maxDepth} 层上限 · 步长 ${dtLabel(opt.dt)}s${opt.fast ? '（快速模式）' : ''}`);
 
   const res = {}, runs = {};
   const t0 = Date.now();
@@ -503,7 +505,7 @@ function main() {
     res[m.k] = summarize(arr, m.label);
   }
   if (failed) console.log(`\n⚠️ ${failed} 局异常被跳过`);
-  report(res, runs, opt, Date.now() - t0);
+  report(res, runs, opt, Date.now() - t0, { failed, runner: 'sim.js' });
 }
 
 if (require.main === module) main();

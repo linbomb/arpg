@@ -823,14 +823,15 @@
      ctx = { g, target, dmg, power, crit }
      ============================================================ */
   /* 生成闪电折线点（起点/终点 + 中间抖动） */
-  function makeBolt(a, b, segs, amp){
+  function makeBolt(a, b, segs, amp, rng){
+    const rnd = rng || Math.random;
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len, ny = dx / len;
     const pts = [];
     for (let i = 0; i <= segs; i++){
       const t = i / segs;
-      const j = (i === 0 || i === segs) ? 0 : (Math.random() - 0.5) * amp;
+      const j = (i === 0 || i === segs) ? 0 : (rnd() - 0.5) * amp;
       pts.push({ x: a.x + dx * t + nx * j, y: a.y + dy * t + ny * j });
     }
     return pts;
@@ -879,7 +880,7 @@
         hit.add(next);
         dealDamage(g, next, dmg * ctx.power);
         pushFx(g, { t: 'arc', x: cur.x, y: cur.y, x2: next.x, y2: next.y, color: '#8fd0ff',
-                    life: 0.26, max: 0.26, makeSegs: () => makeBolt(cur, next, 5, Math.min(26, nd * 0.18)), hitR: (next.r || 10) * 1.2 });
+                    life: 0.26, max: 0.26, makeSegs: () => makeBolt(cur, next, 5, Math.min(26, nd * 0.18), g.fxRng), hitR: (next.r || 10) * 1.2 });
         // 雷动：每次弹射命中都累积连击
         if (g.syn.has('chainCombo') && g.res.comboMax > 0) EXEC.combo(g, { power: ctx.power, dmg: ctx.dmg, bonus: 0 });
         // 雷链：引爆落点附近地雷
@@ -1721,7 +1722,7 @@
     // 传说：处决（残血敌人双倍）
     if (hasUnique(g, 'executioner') && e.hp / e.maxHp < 0.3) {
       dmg = Math.round(dmg * 2);
-      if (g.rng() < 0.6) {
+      if (!g.noFx && g.fxRng() < 0.6) {
         pushFx(g, { t: 'execute', x: e.x, y: e.y, life: 0.28, max: 0.28 });
         pushFx(g, { t: 'text', x: e.x, y: e.y - e.r - 12, txt: '处决', color: '#ff5a5a', life: 0.7, max: 0.7 });
       }
@@ -1744,15 +1745,15 @@
         recSurv(g, 'shield', '传说·血族溢出', (g.res.shield || 0) - bs);
         pushFx(g, { t: 'ring', x: p0.x, y: p0.y, color: '#8ab4ff', life: 0.3, max: 0.3, r: 24 });
       }
-      if (g.rng() < 0.45) {
+      if (!g.noFx && g.fxRng() < 0.45) {
         pushFx(g, { t: 'mote', x: e.x, y: e.y, tx: p0.x, ty: p0.y, color: '#ff5c8a', r: 2.4,
-          bend: (g.rng() - 0.5) * 0.5, life: 0.34, max: 0.34 });
+          bend: (g.fxRng() - 0.5) * 0.5, life: 0.34, max: 0.34 });
       }
     }
     // 传说：霜缚（命中减速）
     if (hasUnique(g, 'frost')) {
       e.slowT = Math.max(e.slowT || 0, 1.2);
-      if (g.rng() < 0.55) pushFx(g, { t: 'frostBurst', x: e.x, y: e.y, rot: g.rng() * 6.283, life: 0.3, max: 0.3 });
+      if (!g.noFx && g.fxRng() < 0.55) pushFx(g, { t: 'frostBurst', x: e.x, y: e.y, rot: g.fxRng() * 6.283, life: 0.3, max: 0.3 });
     }
     // 传说：雷鸣（暴击放电）
     if (crit && hasUnique(g, 'thunder') && !(opts && opts.noChain)) {
@@ -1785,17 +1786,19 @@
     // 屏幕震动
     if (crit) g.shake = Math.min(9, (g.shake || 0) + 2.6);
     else if (dmg > p.atk * 2) g.shake = Math.min(9, (g.shake || 0) + 1.1);
-    // 血花粒子
-    const nSp = crit ? 5 : 3;
-    for (let i = 0; i < nSp; i++) {
-      const a = Math.atan2(dy, dx) + (g.rng() - 0.5) * 1.6;
-      const sp = 90 + g.rng() * 130;
-      pushFx(g, { t: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        color: crit ? '#ffd75c' : '#ff6a5a', life: 0.34, max: 0.34, r: 1.6 + g.rng() * 1.6 });
-    }
-    if (!opts || !opts.silent) {
-      pushFx(g, { t: 'text', x: e.x + (g.rng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(Math.round(dmg)),
-        color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
+    // 血花粒子（纯表现，走 fxRng；noFx 时不消耗任何随机数）
+    if (!g.noFx) {
+      const nSp = crit ? 5 : 3;
+      for (let i = 0; i < nSp; i++) {
+        const a = Math.atan2(dy, dx) + (g.fxRng() - 0.5) * 1.6;
+        const sp = 90 + g.fxRng() * 130;
+        pushFx(g, { t: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          color: crit ? '#ffd75c' : '#ff6a5a', life: 0.34, max: 0.34, r: 1.6 + g.fxRng() * 1.6 });
+      }
+      if (!opts || !opts.silent) {
+        pushFx(g, { t: 'text', x: e.x + (g.fxRng() - 0.5) * 22, y: e.y - e.r - 4, txt: String(Math.round(dmg)),
+          color: crit ? '#ffd75c' : '#ffffff', life: 0.8, max: 0.8, crit, pop: 1 });
+      }
     }
     if (g._dmgN != null) g._dmgN++;   // 技能命中统计（测试用，正式流程不设此字段）
     if (e.hp <= 0) killEnemy(g, e);
@@ -2235,14 +2238,16 @@
     e.dead = true;
     if (g._killBy) { const _k = g._curSkill || '其他'; g._killBy[_k] = (g._killBy[_k]||0) + 1; }
     g.kills++; g.killsTotal++;
-    // 碎裂粒子
-    for (let i = 0; i < 8; i++) {
-      const a = g.rng() * 6.283, sp = 60 + g.rng() * 190;
-      pushFx(g, { t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        color: e.color, life: 0.5 + g.rng() * 0.25, max: 0.75, r: 2 + g.rng() * 2.5, rot: g.rng() * 6.283 });
+    // 碎裂粒子（纯表现，走 fxRng；noFx 时不消耗任何随机数）
+    if (!g.noFx) {
+      for (let i = 0; i < 8; i++) {
+        const a = g.fxRng() * 6.283, sp = 60 + g.fxRng() * 190;
+        pushFx(g, { t: 'bit', x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          color: e.color, life: 0.5 + g.fxRng() * 0.25, max: 0.75, r: 2 + g.fxRng() * 2.5, rot: g.fxRng() * 6.283 });
+      }
+      pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
+      pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     }
-    pushFx(g, { t: 'ring', x: e.x, y: e.y, color: e.color, life: 0.22, max: 0.22, r: e.r * 2.2 });
-    pushFx(g, { t: 'ring', x: e.x, y: e.y, color: '#e74c3c', life: 0.3, max: 0.3 });
     // 裂体：死亡分裂成 2 只小的（最多两代，否则数量爆炸）
     if (e.ai === 'split' && (e.gen || 0) < 1) {
       const gen = (e.gen || 0) + 1;
@@ -2274,12 +2279,14 @@
     if (hasUnique(g, 'greed')) {
       g._greedStacks = (g._greedStacks || 0) + 1;
       g.player.atk = Math.round(g.player.atk * 1.004 * 100) / 100;
-      for (let i = 0; i < 3; i++) {
-        pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 12, y: e.y + (g.rng() - 0.5) * 12,
-          tx: g.player.x, ty: g.player.y, color: '#ffd75c', r: 2.2,
-          bend: (g.rng() - 0.5) * 0.6, life: 0.36 + g.rng() * 0.12, max: 0.48 });
+      if (!g.noFx) {
+        for (let i = 0; i < 3; i++) {
+          pushFx(g, { t: 'mote', x: e.x + (g.fxRng() - 0.5) * 12, y: e.y + (g.fxRng() - 0.5) * 12,
+            tx: g.player.x, ty: g.player.y, color: '#ffd75c', r: 2.2,
+            bend: (g.fxRng() - 0.5) * 0.6, life: 0.36 + g.fxRng() * 0.12, max: 0.48 });
+        }
+        pushFx(g, { t: 'text', x: g.player.x, y: g.player.y - 46, txt: '+0.4%', color: '#ffd75c', life: 0.55, max: 0.55 });
       }
-      pushFx(g, { t: 'text', x: g.player.x, y: g.player.y - 46, txt: '+0.4%', color: '#ffd75c', life: 0.55, max: 0.55 });
     }
     // 传说：尸爆（死亡爆炸，可连锁 2 层）
     if (hasUnique(g, 'corpseblast')) {
@@ -2328,12 +2335,14 @@
     // 传说：嗜血（击杀回血）/ 迅捷（击杀后攻速暴涨）
     if (hasUnique(g, 'bloodthirst')) {
       healPlayer(g, g.player.maxHp * 0.03, '传说·嗜血');
-      for (let i = 0; i < 4; i++) {
-        pushFx(g, { t: 'mote', x: e.x + (g.rng() - 0.5) * 14, y: e.y + (g.rng() - 0.5) * 14,
-          tx: g.player.x, ty: g.player.y, color: '#ff4d4d', r: 2.6,
-          bend: (g.rng() - 0.5) * 0.55, life: 0.4 + g.rng() * 0.16, max: 0.56 });
+      if (!g.noFx) {
+        for (let i = 0; i < 4; i++) {
+          pushFx(g, { t: 'mote', x: e.x + (g.fxRng() - 0.5) * 14, y: e.y + (g.fxRng() - 0.5) * 14,
+            tx: g.player.x, ty: g.player.y, color: '#ff4d4d', r: 2.6,
+            bend: (g.fxRng() - 0.5) * 0.55, life: 0.4 + g.fxRng() * 0.16, max: 0.56 });
+        }
+        pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#ff6b6b', life: 0.3, max: 0.3, r: 26 });
       }
-      pushFx(g, { t: 'ring', x: g.player.x, y: g.player.y, color: '#ff6b6b', life: 0.3, max: 0.3, r: 26 });
     }
     if (hasUnique(g, 'swift')) g.swiftT = 1.5;
 
@@ -2424,7 +2433,7 @@
     w16: { c: '#ffa040', c2: '#fff0c0', shape: 'bullet', size: 1.1  },  // 燧发火枪·火弹
     w17: { c: '#c8d8f0', c2: '#ffffff', shape: 'dagger', size: 1.0  }   // 投掷飞刀·旋刃
   };
-  // 无头模拟时可关闭特效（不影响随机序列与数值）
+  // 无头模拟时可关闭特效：提前返回，不消耗 fxRng，也不影响模拟随机序列与数值
   function pushFx(g, o) {
     if (g && g.noFx) return;
     // 防御：坐标不是有限数的特效一律丢弃，避免渲染层 createLinearGradient 抛错导致主循环中断（卡死）
@@ -2458,7 +2467,7 @@
      ============================================================ */
   function newGame(seed) {
     const g = {
-      seed: seed >>> 0, rng: mulberry32(seed >>> 0),
+      seed: seed >>> 0, rng: mulberry32(seed >>> 0), fxRng: mulberry32(((seed >>> 0) ^ 0x9E3779B9) >>> 0),
       time: 0, depth: 1, kills: 0, killsNeed: 24,
       level: 1, xp: 0, xpNeed: 8, gold: 0, killsTotal: 0,
       gear: { weapon: null, armor: null, ring: null, boots: null },
@@ -3368,8 +3377,8 @@
       // 每秒流失 2% 最大生命，逼玩家结束
       p.hp -= p.maxHp * 0.02 * dt;
       if (p.hp <= 0) { p.hp = 0; g.over = true; g.win = false; g.paused = true; g.overReason = 'drain'; }
-      if (g.fx.length < 200 && Math.random() < 0.15) {
-        pushFx(g, { t: 'text', x: p.x + (Math.random()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
+      if (!g.noFx && g.fx.length < 200 && g.fxRng() < 0.15) {
+        pushFx(g, { t: 'text', x: p.x + (g.fxRng()-0.5)*30, y: p.y - 20, txt: '⏳', color: '#ff6b6b', life: 0.7, max: 0.7 });
       }
     }
 
